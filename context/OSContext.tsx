@@ -1,4 +1,5 @@
 import { bankMediaRow } from '../utils/bank/cafeBackupMedia';
+import { registerModWorldbookWriter } from '../utils/modWorldbookWriter';
 import { withApiFailover } from '../utils/apiFailover';
 import { isPlainBackupMessage } from '../utils/backupMessageRows';
 import { formatUnknownError, requestErrorAdvice, textErrorAdvice, type ErrorAdvice } from '../utils/errorSelfCheck';
@@ -42,6 +43,7 @@ import { CUSTOM_APP_DATA_CHANGED_EVENT, type CustomAppDataChange } from '../util
 import { mergeMountedWorldbooks } from '../utils/worldbook';
 import { loadSocialCircle } from '../utils/socialCircle';
 import { loadLifeEvents } from '../utils/lifeEventsStore';
+import { loadCharStates } from '../utils/charState';
 import { customAppPlaysSound, primeCustomAppAudio } from '../utils/customApps/hostAudio';
 import { getInstalledCustomAppsSnapshot, loadInstalledCustomApps } from '../utils/customApps/installed';
 import { customAppWidgetKeeper } from '../utils/customApps/widgets';
@@ -2225,6 +2227,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         // 自用二改：交际圈档案库进内存，哔哔拼提示词时同步读
         void loadSocialCircle(true);
         void loadLifeEvents();
+        void loadCharStates();
         const refreshedMounts = await DB.repairMountedWorldbookSwitches(dbChars, dbWorldbooks);
         let finalChars = dbChars.map(char => refreshedMounts.get(char.id) ?? char);
 
@@ -4034,6 +4037,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               return;
       }
   };
+  // 自用二改：近况、生活纪录这些自动维护的世界书，从非 React 模块写进来（utils/modWorldbookWriter.ts）
+  const worldbooksForModRef = useRef(worldbooks);
+  worldbooksForModRef.current = worldbooks;
+  const modWorldbookUpsertRef = useRef<(book: Worldbook, charId: string) => Promise<void>>(async () => {});
+  modWorldbookUpsertRef.current = async (book: Worldbook, charId: string) => {
+      if (worldbooksForModRef.current.some(b => b.id === book.id)) { await updateWorldbook(book.id, { content: book.content, title: book.title }); return; }
+      const changed = await DB.addWorldbookMounted(book, charId);
+      onCustomAppDataChangedRef.current({ kind: 'worldbook.added', book, characters: changed ? [changed] : [] });
+  };
+  useEffect(() => { registerModWorldbookWriter((book, charId) => modWorldbookUpsertRef.current(book, charId)); }, []);
   const onCustomAppDataChangedRef = useRef(onCustomAppDataChanged);
   onCustomAppDataChangedRef.current = onCustomAppDataChanged;
   useEffect(() => {
@@ -5935,6 +5948,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const books = await DB.getAllWorldbooks();
           void loadSocialCircle(true);
           void loadLifeEvents(true);
+          void loadCharStates(true);
           const refreshedMounts = await DB.repairMountedWorldbookSwitches(restoredChars, books);
           const chars = restoredChars.map(char => refreshedMounts.get(char.id) ?? char);
           const novelList = await DB.getAllNovels();

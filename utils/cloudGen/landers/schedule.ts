@@ -82,6 +82,8 @@ export const lander: CloudGenLander = {
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent<ScheduleLandedEventDetail>(SCHEDULE_LANDED_EVENT, { detail: { charId: char.id, schedule } }));
+      const landed = schedule;
+      void import('../../charState').then(m => m.noteScheduleForState(char, landed)).catch(() => {}); // 自用二改：熬夜累积成状态
     }
     await markCloudStateDirty(char).catch((error) => console.warn(`${HEADER} 打脏云端状态失败`, error));
     return 'landed';

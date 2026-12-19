@@ -16,6 +16,7 @@ import { upsertContact, parseTranscript, serializeTurns } from './relationshipCh
 import { appendFriendGroupLines } from './friendGroupChat';
 import type { UserProfile } from '../types';
 import { SOCIAL_CIRCLE_WORLDBOOK_GROUP, type CirclePerson } from './socialCircle';
+import { applyStateChanges, parseStateChanges, STATE_SECTION_FORMAT, type StateChanges } from './charState';
 
 export { LIFE_EVENTS_ASSET_KEY, loadLifeEvents, getLifeEventsSync, recentLifeEvents, lifeEventsFeedPrompt, type LifeEvent } from './lifeEventsStore';
 import { loadLifeEvents, recentLifeEvents, saveLifeEvents, WORLDBOOK_EVENTS, type LifeEvent } from './lifeEventsStore';
@@ -37,7 +38,8 @@ ${charName}事后在社交平台发的一则动态（1 到 3 句，口语，可�
 ${friendNames[0]}事后发的一则动态，格式「${friendNames[0]}: 正文」。说法可以跟${charName}的不太一样，像真的两个人各发各的。
 
 === 一句话纪录 ===
-用一句话写清楚：什么时候、在哪、跟谁、做了什么、有什么值得记住的小事（给${charName}自己记得用，第三人称）。`;
+用一句话写清楚：什么时候、在哪、跟谁、做了什么、有什么值得记住的小事（给${charName}自己记得用，第三人称）。
+${STATE_SECTION_FORMAT}`;
 
 export interface LifeEventSections {
     lines: TheaterLine[];
@@ -45,6 +47,7 @@ export interface LifeEventSections {
     ownerPost: string;
     friendPost?: { speaker: string; text: string };
     summary: string;
+    state?: StateChanges;
 }
 
 export function parseLifeEventSections(raw: string, charName: string, friendNames: string[]): LifeEventSections {
@@ -74,6 +77,7 @@ export function parseLifeEventSections(raw: string, charName: string, friendName
         ownerPost: find('的发文').split('\n').map(l => l.trim()).filter(Boolean).join('\n'),
         friendPost: friendPost && friendPost.text ? friendPost : undefined,
         summary: find('纪录').replace(/\s+/g, ' ').trim(),
+        state: parseStateChanges(find('近况')),
     };
 }
 
@@ -147,6 +151,9 @@ export async function applyLifeEvent(p: {
         id: wbId, title: `${owner.name}最近的生活`, content, category: `交际圈 · ${owner.name}`,
         group: SOCIAL_CIRCLE_WORLDBOOK_GROUP, constant: true, createdAt: now, updatedAt: now,
     }, owner.id);
+
+    // 近况：新的约定、在忙的事、完成了的
+    if (sections.state) { try { await applyStateChanges(owner, sections.state); } catch (e) { console.warn('[life] 近况更新失败', e); } }
 
     // 升级成正式角色的朋友也记得这件事
     for (const friend of people) {

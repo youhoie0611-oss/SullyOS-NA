@@ -71,3 +71,22 @@ describe('生活纪录', () => {
         expect(s.chat).toEqual([]);
     });
 });
+
+import { parseStateChanges, stayedUpLate, charStateText } from './charState';
+describe('角色近况', () => {
+    it('读出约定、在忙、完成', () => {
+        const c = parseStateChanges('约定: 敏俊 | 周六一起去看球\n在忙: 期末报告\n完成: 无');
+        expect(c.promises).toEqual([{ with: '敏俊', text: '周六一起去看球' }]);
+        expect(c.busy).toEqual(['期末报告']);
+        expect(c.done).toEqual([]);
+    });
+    it('凌晨还在做事算熬夜，睡觉不算', () => {
+        const base = { id: 'x', charId: 'c', date: '2026-12-19', generatedAt: 0 };
+        expect(stayedUpLate({ ...base, slots: [{ startTime: '00:00', activity: '赶报告' }] } as any)).toBe(true);
+        expect(stayedUpLate({ ...base, slots: [{ startTime: '00:00', activity: '睡觉' }] } as any)).toBe(false);
+    });
+    it('很累时告诉模型回得少、回得慢', () => {
+        const t = charStateText({ name: '泰贤' }, { charId: 'c', promises: [], busy: [], condition: { lateNights: 3, updatedAt: 0 } });
+        expect(t).toContain('回消息会变少');
+    });
+});

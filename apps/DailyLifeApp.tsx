@@ -1,6 +1,7 @@
 // 自用二改：「日常」—— 取代「见面」。主角照日程过自己的生活，路上会碰到交际圈的人，你只能偷看。
 // 原作 SullyOS（qegj567-cloud/SullyOS），非商用。生成逻辑见 utils/dailyLife.ts。
 import React, { useCallback, useEffect, useState } from 'react';
+import { ENERGY_LABEL, energyOf, getCharStateSync, loadCharStates, markStateItemDone, subscribeCharState } from '../utils/charState';
 import { ArrowClockwise, Eye, Sparkle, BookmarkSimple, CalendarBlank } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import BackButton from '../components/os/BackButton';
@@ -14,6 +15,32 @@ import { getCurrentScheduleSlotIndex, getScheduleDateKey } from '../utils/schedu
 import { generateDailyLifeScene } from '../utils/dailyLife';
 import type { LifeEventDeps } from '../utils/lifeEvents';
 import { CUSTOM_APP_DATA_CHANGED_EVENT, type CustomAppDataChange } from '../utils/customApps/writes';
+
+/** 自用二改：近况 —— 还悬着的约定、在忙的事、身体状态（utils/charState.ts）。 */
+const CharStateCard: React.FC<{ char: CharacterProfile }> = ({ char }) => {
+    const [, force] = useState(0);
+    useEffect(() => subscribeCharState(() => force(n => n + 1)), []);
+    useEffect(() => { void loadCharStates(); }, []);
+    const st = getCharStateSync(char.id);
+    const promises = st.promises.filter(p => !p.done);
+    const busy = st.busy.filter(b => !b.done);
+    const energy = energyOf(st);
+    if (!promises.length && !busy.length && energy === 'fine') return null;
+    const item = (key: string, text: string, onDone: () => void) => (
+        <li key={key} className="flex items-start gap-2 text-[13px] leading-snug">
+            <span className="flex-1">{text}</span>
+            <button onClick={onDone} className="shrink-0 text-[11px] text-stone-400 px-1.5 active:text-stone-700" aria-label="划掉">完成</button>
+        </li>
+    );
+    return (
+        <div className="rounded-2xl bg-white border border-stone-100 p-3.5 mb-4 space-y-2.5">
+            <div className="flex items-center justify-between"><span className="text-[13px] font-bold">{char.name} 的近况</span>
+                <span className={`text-[11px] px-2 py-0.5 rounded-full ${energy === 'fine' ? 'bg-emerald-50 text-emerald-700' : energy === 'tired' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'}`}>{ENERGY_LABEL[energy]}</span></div>
+            {promises.length > 0 && <div><div className="text-[11px] text-stone-400 mb-1">还悬着的约定</div><ul className="space-y-1">{promises.map(p => item(p.id, `${p.with ? `和${p.with}：` : ''}${p.text}`, () => void markStateItemDone(char, 'promise', p.id)))}</ul></div>}
+            {busy.length > 0 && <div><div className="text-[11px] text-stone-400 mb-1">最近在忙</div><ul className="space-y-1">{busy.map(b => item(b.id, b.text, () => void markStateItemDone(char, 'busy', b.id)))}</ul></div>}
+        </div>
+    );
+};
 
 const DailyLifeApp: React.FC = () => {
     const { closeApp, characters, activeCharacterId, userProfile, apiConfig, updateCharacter, addToast, worldbooks, updateWorldbook } = useOS();
@@ -159,6 +186,7 @@ const DailyLifeApp: React.FC = () => {
                             <button disabled={loading} onClick={() => makeSchedule(false)} className="px-5 py-2.5 rounded-full bg-stone-800 text-white text-[13px] font-bold disabled:opacity-50">{loading ? '排行程中…' : '看看 TA 今天要做什么'}</button>
                         </div>
                     )}
+                    {char && <CharStateCard char={char} />}
                     {char && fresh && (
                         <ol className="relative border-l-2 border-stone-200 ml-3 mt-2 space-y-4">
                             {fresh.slots.map((s, i) => {
