@@ -4063,7 +4063,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       // 自用二改：同一本书刚新增、列表还没刷新时又来一次，当作更新，免得出现两本同名世界书
       if (worldbooksForModRef.current.some(b => b.id === book.id) || modWorldbookAddedRef.current.has(`${book.id}|${charId}`)) {
           await DB.saveWorldbook({ ...book });
-          await updateWorldbook(book.id, { content: book.content, title: book.title }).catch(() => {});
+          await updateWorldbook(book.id, { content: book.content, title: book.title, ...(book.position !== undefined ? { position: book.position, depth: book.depth, role: book.role } : {}) }).catch(() => {});
           return;
       }
       modWorldbookAddedRef.current.add(`${book.id}|${charId}`);

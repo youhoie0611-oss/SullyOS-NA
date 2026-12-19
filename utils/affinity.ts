@@ -4,6 +4,7 @@
 //   - 日常里发生的事会改变它（吵架 → 降，和好 / 在一起 → 升），由那段戏顺手写出「关系变化」
 //   - 越接近上下限越难再动（越刷越难涨，也不会一次掉到谷底）
 //   - 每天自己往基准慢慢回 8%（吵完架过几天会缓和，热恋期也会回落一点）
+// 数值不显示给用户，只在背后起作用。
 // 去处：主角身上一本常驻世界书「人际关系」，聊天、主动消息、日常都照着这个演；日常碰到谁也会受影响（闹翻的人比较少碰到）。
 import type { CharacterProfile, Worldbook } from '../types';
 import { DB } from './db';
@@ -121,7 +122,9 @@ export async function applyAffinityChanges(owner: Pick<CharacterProfile, 'id' | 
     const people = circleOf(owner.id);
     for (const c of changes) {
         const cur = getPair(owner, c.x, c.y, people);
-        const value = applyDelta(cur.value, c.delta);
+        // 冷却：同一对人 6 小时内再变化，只算一半（一天里不会因为连看几段戏就大起大落）
+        const recent = (cur.history || []).some(h => now - h.at < 6 * 3600_000);
+        const value = applyDelta(cur.value, recent ? Math.trunc(c.delta / 2) : c.delta);
         mine[pairKey(c.x, c.y)] = { ...cur, value, updatedAt: now, lastReason: c.reason || cur.lastReason,
             history: [...(cur.history || []), { delta: value - cur.value, reason: c.reason, at: now }].slice(-6) };
     }
