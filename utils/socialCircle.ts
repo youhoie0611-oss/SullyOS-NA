@@ -38,6 +38,10 @@ export interface CirclePerson {
     notes?: string;
     /** 升级成正式角色后，那个角色的 id */
     promotedCharId?: string;
+    /** 自用二改：加好友（升级）的时间，好友页「我发出的申请」用 */
+    promotedAt?: number;
+    /** 自用二改：在好友页按了「不加」，不再出现在可添加列表 */
+    dismissed?: boolean;
     createdAt: number;
     updatedAt: number;
 }

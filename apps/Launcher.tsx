@@ -1,4 +1,5 @@
 import React, { useMemo, useEffect, useLayoutEffect, useState, useRef, useCallback } from 'react';
+import { markChatListEntry } from '../utils/messengerEntry';
 import { useOS } from '../context/OSContext';
 import { INSTALLED_APPS, DOCK_APPS, DEV_ONLY_APP_IDS, MOD_HIDDEN_APP_IDS } from '../constants';
 import { isDevDebugAvailable, subscribeDevDebugAvailability } from '../utils/devDebug';
@@ -901,6 +902,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   const openCustomAppRef = useRef(openCustomApp);
   openCustomAppRef.current = openCustomApp;
   const stableOpenApp = useCallback((id: AppID) => {
+      if (id === AppID.Chat) markChatListEntry(); // 自用二改：从桌面点聊天先进首页
       if (isCustomAppEntryId(id)) openCustomAppRef.current(id.slice(CUSTOM_APP_ENTRY_PREFIX.length));
       else openAppRef.current(id);
   }, []);

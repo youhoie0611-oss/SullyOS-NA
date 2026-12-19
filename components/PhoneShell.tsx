@@ -41,6 +41,7 @@ const lazyApp = createPreloadableLazy;
 const Settings = lazyApp(() => import('../apps/Settings'));
 const Character = lazyApp(() => import('../apps/Character'));
 const Chat = lazyApp(() => import('../apps/Chat'));
+const MessengerEntry = lazyApp(() => import('../apps/MessengerHome')); // 自用二改：聊天首页（好友 / 聊天 / 通话 / 更多）
 const GroupChat = lazyApp(() => import('../apps/GroupChat'));
 const ThemeMaker = lazyApp(() => import('./chat/LegacyBubbleMakerEntry'));
 const Appearance = lazyApp(() => import('../apps/Appearance'));
@@ -1099,7 +1100,7 @@ const PhoneShell: React.FC = () => {
         // 和 Chat 内部同一条规则算出会显示的角色；被锁时 Chat 不能挂载，它一挂载就清未读、跑自动回复。
         const chatCharId = (characters.find(c => c.id === activeCharacterId) || characters[0])?.id;
         const chatLock = chatCharId ? findAppLock(appLocks, 'chat', chatCharId, now) : null;
-        return chatLock ? <AppLockScreen lock={chatLock} /> : <Chat />;
+        return <MessengerEntry renderChat={(onBackToList: () => void) => chatLock ? <AppLockScreen lock={chatLock} /> : <Chat onBackToList={onBackToList} />} />;
       }
       case AppID.GroupChat: return <GroupChat />; 
       case AppID.ThemeMaker: return <ThemeMaker />;

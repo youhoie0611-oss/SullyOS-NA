@@ -192,7 +192,7 @@ function DontRemindAgain({ onChange }: { onChange: (next: boolean) => void }) {
 }
 
 export interface HomePhoneChatProps {characterId:string;getContext:()=>string;onBack:()=>void}
-const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
+const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}> = ({homePhone, onBackToList}) => {
     const playChatNotificationSound = useChatNotificationSound();
     const { appearancePresets = [] } = useOS();
     const osAppearanceFonts = useMemo(() => appearancePresets.flatMap(preset => preset.theme.customFont?.startsWith('data:')
@@ -4129,7 +4129,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 memoryPalaceStatusText={memoryPalaceStatus}
                 lastTokenUsage={lastTokenUsage}
                 tokenBreakdown={tokenBreakdown}
-                onClose={closeApp}
+                onClose={onBackToList ?? closeApp}
                 onTriggerAI={handleManualTrigger}
                 triggerIcon={isTyping || instantChatPending ? 'stop' : 'lightning'}
                 hideTrigger={inputPreferences.sendButtonGenerates}
