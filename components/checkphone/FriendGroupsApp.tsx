@@ -1,10 +1,11 @@
 // 自用二改：查手机 ·「朋友群」。原作 SullyOS（qegj567-cloud/SullyOS），非商用。
 // 机主和朋友们的群聊，用户不在群里，只能偷看。逻辑见 utils/friendGroupChat.ts。
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CaretLeft, ChatsCircle, Plus, Trash, PencilSimple, ArrowsClockwise, Check } from '@phosphor-icons/react';
 import type { CharacterProfile, FriendGroup, UserProfile } from '../../types';
 import TokenImg from '../os/TokenImg';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import { circleOf, getSocialCircle, loadSocialCircle, subscribeSocialCircle } from '../../utils/socialCircle';
 import { appendFriendGroupLines, friendGroupMembers, runFriendGroupChat, type FriendGroupApi } from '../../utils/friendGroupChat';
 
 const ACCENT = '#5eead4';
@@ -56,6 +57,9 @@ const FriendGroupsApp: React.FC<Props> = ({ host, characters, user, api, updateC
     const endRef = useRef<HTMLDivElement>(null);
     const open = groups.find(g => g.id === openId) || null;
     const others = useMemo(() => characters.filter(c => c.id !== host.id), [characters, host.id]);
+    const allCircle = useSyncExternalStore(subscribeSocialCircle, getSocialCircle, getSocialCircle);
+    const circle = useMemo(() => circleOf(host.id, allCircle).filter(p => !p.promotedCharId || !characters.some(c => c.id === p.promotedCharId)), [allCircle, host.id, characters]);
+    useEffect(() => { void loadSocialCircle(); }, []);
 
     useLocalBackHandler(() => {
         if (draft) { setDraft(null); return true; }
@@ -106,7 +110,7 @@ const FriendGroupsApp: React.FC<Props> = ({ host, characters, user, api, updateC
 
     const avatarOf = (name: string): string | undefined => {
         if (name === host.name) return host.avatar;
-        return characters.find(c => c.name === name)?.avatar;
+        return characters.find(c => c.name === name)?.avatar || circle.find(p => p.name === name)?.avatar;
     };
 
     // ── 建群 / 改群 ──
@@ -138,6 +142,26 @@ const FriendGroupsApp: React.FC<Props> = ({ host, characters, user, api, updateC
                             })}
                         </div>
                     </div>
+                    {circle.length > 0 && (
+                        <div>
+                            <span className="text-[12px] text-white/60">交际圈里的人</span>
+                            <div className="mt-1.5 flex flex-wrap gap-2">
+                                {circle.map(p => {
+                                    const names = draft.extraText.split(/[,，、\n]/).map(s => s.trim()).filter(Boolean);
+                                    const on = names.includes(p.name);
+                                    return (
+                                        <button key={p.id} type="button"
+                                            onClick={() => setDraft({ ...draft, extraText: (on ? names.filter(n => n !== p.name) : [...names, p.name]).join(', ') })}
+                                            className={`flex items-center gap-1.5 rounded-full pl-1 pr-3 py-1 border text-[12.5px] transition ${on ? 'border-teal-300/60 bg-teal-300/10 text-white' : 'border-white/[0.08] bg-white/[0.03] text-white/70'}`}>
+                                            {p.avatar ? <TokenImg value={p.avatar} alt="" className="w-6 h-6 rounded-full object-cover" /> : <span className="w-6 h-6 rounded-full flex items-center justify-center text-[11px]" style={{ background: `${ACCENT}30` }}>{p.name[0]}</span>}
+                                            {p.name}
+                                            {on && <Check size={12} weight="bold" style={{ color: ACCENT }} />}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
                     <label className="block">
                         <span className="text-[12px] text-white/60">其他朋友（只写名字，用逗号隔开）</span>
                         <input value={draft.extraText} onChange={e => setDraft({ ...draft, extraText: e.target.value })}

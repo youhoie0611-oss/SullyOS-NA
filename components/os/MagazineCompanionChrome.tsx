@@ -65,7 +65,7 @@ const MagazineCompanionChrome: React.FC<MagazineCompanionChromeProps> = ({
       <nav data-pet-ledge="" className="mag-cover-nav pointer-events-auto" aria-label="夜刊封面导航">
         {[
           {id: AppID.Chat, label: '对话', Icon: Icons.Chat},
-          {id: AppID.Date, label: '见面', Icon: Icons.Date},
+          {id: AppID.Date, label: '日常', Icon: Icons.DailyLife},
           {id: AppID.SpecialMoments, label: '时光', Icon: Icons.SpecialMoments},
         ].map(({id, label, Icon}) => {
           const item = shortcut('dock', id, label, <Icon />);

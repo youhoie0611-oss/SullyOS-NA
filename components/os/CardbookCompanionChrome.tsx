@@ -38,7 +38,7 @@ const CardbookCompanionChrome: React.FC<CardbookCompanionChromeProps> = ({
   ];
   const nav = [
     { id: AppID.Chat, label: '对话', Icon: Icons.Chat },
-    { id: AppID.Date, label: '见面', Icon: Icons.Date },
+    { id: AppID.Date, label: '日常', Icon: Icons.DailyLife },
     { id: 'all' as const, label: '星章', Icon: Sparkle, primary: true },
     { id: AppID.SpecialMoments, label: '时光', Icon: Icons.SpecialMoments },
     { id: AppID.Settings, label: '设置', Icon: Icons.Settings },

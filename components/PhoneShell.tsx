@@ -46,9 +46,11 @@ const ThemeMaker = lazyApp(() => import('./chat/LegacyBubbleMakerEntry'));
 const Appearance = lazyApp(() => import('../apps/Appearance'));
 const Gallery = lazyApp(() => import('../apps/Gallery'));
 const SpaceManager = lazyApp(() => import('../apps/SpaceManager'));
-const DateApp = lazyApp(() => import('../apps/DateApp'));
+// 自用二改：AppID.Date 现在渲染「日常」，原版见面 apps/DateApp 保留但不从桌面进入
 const UserApp = lazyApp(() => import('../apps/UserApp'));
 const LifeRecordApp = lazyApp(() => import('../apps/LifeRecordApp'));
+const SocialCircleApp = lazyApp(() => import('../apps/SocialCircleApp'));
+const DailyLifeApp = lazyApp(() => import('../apps/DailyLifeApp'));
 const JournalApp = lazyApp(() => import('../apps/JournalApp'));
 const ScheduleApp = lazyApp(() => import('../apps/ScheduleApp'));
 const RoomApp = lazyApp(() => import('../apps/RoomApp'));
@@ -88,7 +90,7 @@ const SpecialMomentsApp = lazyApp(() => import('./ValentineEvent').then(m => ({ 
 // 高频 App 在前；低端设备/省流量/2G 由 shouldUseIdleAppPreload 整体跳过。
 const APP_IDLE_PRELOAD_ORDER: PreloadableLazy[] = [
   Chat, Character, Settings, Appearance, GroupChat, RoomApp, CheckPhone,
-  JournalApp, ScheduleApp, SocialApp, MusicApp, CallApp, Gallery, DateApp, UserApp, LifeRecordApp,
+  JournalApp, ScheduleApp, SocialApp, MusicApp, CallApp, Gallery, DailyLifeApp, UserApp, LifeRecordApp,
   StudyApp, GameApp, NovelApp, BankApp, WorldbookApp, MemoryPalaceApp, HandbookApp,
   VRWorldApp, WorldHomeApp, LifeSimApp, SongwritingApp, GuidebookApp, FAQApp, HotNewsApp,
   XhsStockApp, XhsFreeRoamApp, BrowserApp, VoiceDesignerApp, ThemeMaker, QQBridge,
@@ -106,7 +108,7 @@ const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
   [AppID.SpaceManager]: SpaceManager,
   [AppID.Settings]: Settings, [AppID.Character]: Character, [AppID.Chat]: Chat,
   [AppID.GroupChat]: GroupChat, [AppID.ThemeMaker]: ThemeMaker, [AppID.Appearance]: Appearance,
-  [AppID.Gallery]: Gallery, [AppID.Date]: DateApp, [AppID.User]: UserApp, [AppID.LifeRecord]: LifeRecordApp,
+  [AppID.Gallery]: Gallery, [AppID.Date]: DailyLifeApp, /* 自用二改：见面换成日常 */ [AppID.User]: UserApp, [AppID.LifeRecord]: LifeRecordApp, [AppID.SocialCircle]: SocialCircleApp,
   [AppID.Journal]: JournalApp, [AppID.Schedule]: ScheduleApp, [AppID.Room]: RoomApp,
   [AppID.CheckPhone]: CheckPhone, [AppID.Social]: SocialApp, [AppID.Study]: StudyApp,
   [AppID.DesktopPet]: DesktopPetApp,
@@ -1104,9 +1106,10 @@ const PhoneShell: React.FC = () => {
       case AppID.Appearance: return <Appearance />;
       case AppID.Gallery: return <Gallery />;
       case AppID.SpaceManager: return <SpaceManager />;
-      case AppID.Date: return <DateApp />; 
+      case AppID.Date: return <DailyLifeApp />; // 自用二改：见面换成日常
       case AppID.User: return <UserApp />;
       case AppID.LifeRecord: return <LifeRecordApp />;
+      case AppID.SocialCircle: return <SocialCircleApp />;
       case AppID.Journal: return <JournalApp />; 
       case AppID.Schedule: return <ScheduleApp />;
       case AppID.Room: return <RoomApp />; 

@@ -1,0 +1,73 @@
+// 自用二改：交际圈、朋友群、生活纪录的纯函数测试
+import { describe, expect, it, vi } from 'vitest';
+vi.mock('./db', () => ({ DB: { getAsset: vi.fn(async () => null), saveAsset: vi.fn(async () => {}) } }));
+import { circlePersonContent, circleWorldbook, pickCircleEncounter, saveSocialCircle, circleFeedPrompt, type CirclePerson } from './socialCircle';
+import { parseFriendGroupReply } from './friendGroupChat';
+import { parseLifeEventSections } from './lifeEvents';
+
+const person = (over: Partial<CirclePerson> = {}): CirclePerson => ({
+    id: 'p1', ownerCharId: 'c1', name: '민수', relation: '好兄弟', closeness: 'close', brief: '篮球社的', handle: 'minsu_0412',
+    personality: '嘴贫讲义气', createdAt: 1, updatedAt: 1, ...over,
+});
+
+describe('交际圈', () => {
+    it('亲近的人常驻并写进细节，普通的人按名字和网名触发', () => {
+        const close = circleWorldbook(person(), '준호', '小盧');
+        expect(close.constant).toBe(true);
+        expect(close.content).toContain('性格：嘴贫讲义气');
+        const normal = circleWorldbook(person({ closeness: 'normal' }), '준호', '小盧');
+        expect(normal.constant).toBe(false);
+        expect(normal.key).toEqual(['민수', 'minsu_0412']);
+        expect(circlePersonContent(person({ closeness: 'normal' }), '준호', '小盧')).not.toContain('性格');
+    });
+
+    it('日程里点名的人优先遇到，没点名时按概率', async () => {
+        await saveSocialCircle([person(), person({ id: 'p2', name: '지은', closeness: 'normal' })]);
+        expect(pickCircleEncounter('c1', '放学后和지은去吃烤肉').map(p => p.name)).toEqual(['지은']);
+        expect(pickCircleEncounter('c1', '一个人看书', () => 0.99)).toEqual([]);
+        expect(circleFeedPrompt('c1')).toContain('minsu_0412');
+        expect(circleFeedPrompt('other')).toBe('');
+    });
+});
+
+describe('朋友群', () => {
+    it('只认成员名字，续行接上一位，群外的人丢掉', () => {
+        const lines = parseFriendGroupReply('준호: 今晚吃啥\n烤肉吧\n路人甲: 我也去\n민수：走起', ['준호', '민수']);
+        expect(lines).toEqual([
+            { speaker: '준호', text: '今晚吃啥' }, { speaker: '준호', text: '烤肉吧' }, { speaker: '민수', text: '走起' },
+        ]);
+    });
+});
+
+describe('生活纪录', () => {
+    it('按五段拆开', () => {
+        const raw = `=== 剧情 ===
+[🍖] 准浩和民秀坐进烤肉店。
+[😂] 「你又烤焦了」民秀说。
+
+=== 约好的聊天 ===
+준호: 放学吃烤肉？
+민수: 走
+
+=== 준호的发文 ===
+今天的烤肉不错 #弘大
+
+=== 朋友的发文 ===
+민수: 又被嫌弃烤肉技术
+
+=== 一句话纪录 ===
+放学后准浩和民秀在弘大吃烤肉。`;
+        const s = parseLifeEventSections(raw, '준호', ['민수']);
+        expect(s.lines).toHaveLength(2);
+        expect(s.chat).toEqual([{ speaker: '준호', text: '放学吃烤肉？' }, { speaker: '민수', text: '走' }]);
+        expect(s.ownerPost).toBe('今天的烤肉不错 #弘大');
+        expect(s.friendPost).toEqual({ speaker: '민수', text: '又被嫌弃烤肉技术' });
+        expect(s.summary).toBe('放学后准浩和民秀在弘大吃烤肉。');
+    });
+
+    it('没按格式时整段当剧情', () => {
+        const s = parseLifeEventSections('[🙂] 只写了剧情', '준호', ['민수']);
+        expect(s.lines).toHaveLength(1);
+        expect(s.chat).toEqual([]);
+    });
+});

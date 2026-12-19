@@ -20,6 +20,7 @@ import type { LlmApiType } from './llmEndpoint';
 import { getCloudGenJob, subscribeCloudGenJobs } from './cloudGen/registry';
 
 export { getFlowNarrativeKey, isScheduleFeatureOn } from './scheduleFeature';
+import { circleSchedulePrompt } from './socialCircle';
 
 interface ApiConfig {
     baseUrl: string;
@@ -90,7 +91,7 @@ ${chatHistoryBlock}
 ${chatHistoryBlock ? `**重要：上面给了你最近和「${user.name}」的聊天记录。如果对话里出现了今天/最近 ta 提到「${char.name}」要做的事（例如"早上去上班""下午有约"），生成的 slot 必须严格遵循；不要无视这些已知事实另起炉灶。**\n` : ''}
 
 你要为角色「${char.name}」做两件事。**核心原则：这是 ta 自己的一天，不是"ta 等 ${user.name}"的一天**。
-
+${circleSchedulePrompt(char.id)}
 ### 第一部分：日程表（用于UI卡片展示）
 
 按角色当地时间，从早晨到晚上安排 5-7 个时间段，再单独加一条从当天 00:00 开始的凌晨安排，按时间先后排列。凌晨可以在睡觉、值夜班、创作或做别的事，依照角色作息和最近的聊天决定。已经确认的零点约定由系统填入。每个时段：

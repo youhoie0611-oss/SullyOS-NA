@@ -44,9 +44,10 @@ const importers: Partial<Record<AppID, () => Promise<unknown>>> = {
   [AppID.Appearance]: () => import('../../apps/Appearance'),
   [AppID.Gallery]: () => import('../../apps/Gallery'),
   [AppID.SpaceManager]: () => import('../../apps/SpaceManager'),
-  [AppID.Date]: () => import('../../apps/DateApp'),
+  [AppID.Date]: () => import('../../apps/DailyLifeApp'), // 自用二改：见面换成日常
   [AppID.User]: () => import('../../apps/UserApp'),
   [AppID.LifeRecord]: () => import('../../apps/LifeRecordApp'),
+  [AppID.SocialCircle]: () => import('../../apps/SocialCircleApp'),
   [AppID.Journal]: () => import('../../apps/JournalApp'),
   [AppID.Schedule]: () => import('../../apps/ScheduleApp'),
   [AppID.Room]: () => import('../../apps/RoomApp'),

@@ -1,6 +1,6 @@
 import React, { useMemo, useEffect, useLayoutEffect, useState, useRef, useCallback } from 'react';
 import { useOS } from '../context/OSContext';
-import { INSTALLED_APPS, DOCK_APPS, DEV_ONLY_APP_IDS } from '../constants';
+import { INSTALLED_APPS, DOCK_APPS, DEV_ONLY_APP_IDS, MOD_HIDDEN_APP_IDS } from '../constants';
 import { isDevDebugAvailable, subscribeDevDebugAvailability } from '../utils/devDebug';
 import { AppIconView, iconAppearance, type IconAppearance } from '../components/os/AppIcon';
 import { APP_ICON_SIZE_REM } from '../utils/appIconMetrics';
@@ -283,6 +283,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           .filter(app =>
               !DOCK_APPS.includes(app.id)
               // 「捏脸·开发」这类开发用 App 仅在开发模式（右下角开发徽标可见或手动解锁时）显示
+              && !MOD_HIDDEN_APP_IDS.has(app.id)
               && (!DEV_ONLY_APP_IDS.has(app.id) || devDebugVisible))
           .map(app => app.id as string),
       ...customApps.map(app => app.config.id as string),

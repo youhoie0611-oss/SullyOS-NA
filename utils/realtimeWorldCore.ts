@@ -800,6 +800,11 @@ export const renderRealtimeWorldBlock = (input: RealtimeWorldRenderInput): strin
         parts.push(`（以下是现实里真实在发生 / 被热议的事，是你认知的一部分，不是必须播报的清单。`);
         parts.push(`拿捏分寸：当对方明显在放松、闲着打发时间、话头也淡下来时，可以自然地挑一两条你感兴趣的聊起来、活跃下气氛；`);
         parts.push(`但如果对方正在说一件明确的事 / 在认真聊某个话题 / 带着情绪，就别硬插热点，安静当背景知识就好。）`);
+        // 自用二改：韩国来源的热点，当成角色自己在 Threads 上刷到的
+        const krLabels = new Set(Object.values(KOREAN_HOTNEWS_LABELS));
+        if (news.some(n => n.source && krLabels.has(n.source))) {
+            parts.push(`标着「韩国…」的这些，是你最近刷 Threads 时在韩国这边看到大家在讨论的话题和新闻。提起时可以说是在 Threads 上看到的，用你自己刷手机时的口吻。`);
+        }
         news.forEach((n) => {
             const source = n.source ? `（${n.source}）` : '';
             let line = `- ${n.title}${source}`;

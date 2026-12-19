@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CaretLeft, Lightning, Stop } from '@phosphor-icons/react';
+import { CaretLeft, Lightning, PencilSimple, Stop } from '@phosphor-icons/react';
 import { CharacterBuff, CharacterProfile } from '../../types';
 import TokenImg from '../os/TokenImg';
 import { chatCharacterDisplayName } from '../../utils/characterRemark';
@@ -29,6 +29,8 @@ interface ChatHeaderShellProps {
     statusText?: string;
     /** 可选的附加操作，群聊用来放置“记忆规则”帮助入口。 */
     extraAction?: { label: string; icon: React.ReactNode; onClick: () => void };
+    /** 自用二改：点名字改聊天里显示的昵称。不传 = 原行为 */
+    onEditName?: () => void;
     /** 触发按钮图标：生成中想显示"停止"时传 'stop'。不传 = 原行为（闪电） */
     triggerIcon?: 'lightning' | 'stop';
     /** 私聊启用底部生成入口时隐藏顶栏闪电。 */
@@ -88,6 +90,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
     onDeleteBuff,
     statusText,
     extraAction,
+    onEditName,
     triggerIcon = 'lightning',
     hideTrigger = false,
     hideBuffs = false,
@@ -367,10 +370,19 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
         </div>
     ) : null;
 
+    const displayName = chatCharacterDisplayName(activeCharacter);
+    const nameNode = onEditName ? (
+        <span role="button" tabIndex={0} aria-label="改昵称" className="cursor-pointer"
+            onClick={(e) => { e.stopPropagation(); onEditName(); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onEditName(); } }}>
+            {displayName}<PencilSimple className="inline-block w-3 h-3 ml-1 opacity-40 align-[-1px]" weight="bold" />
+        </span>
+    ) : displayName;
+
     const renderCenteredInfo = () => (
         <div className="flex w-full min-w-0 max-w-full flex-col items-center text-center">
             <TokenImg value={activeCharacter.avatar} className={`sully-chat-avatar w-10 h-10 object-cover shadow-sm ${avatarRadiusClass}`} alt="avatar" />
-            <div className={`sully-chat-name mt-1 font-bold ${primaryTextClass}`}>{chatCharacterDisplayName(activeCharacter)}</div>
+            <div className={`sully-chat-name mt-1 font-bold ${primaryTextClass}`}>{nameNode}</div>
             <div className="sully-chat-status flex items-center justify-center gap-2 flex-wrap">
                 {onlineStatusNode}
             </div>
@@ -386,7 +398,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
         <>
             <TokenImg value={activeCharacter.avatar} className={`sully-chat-avatar w-10 h-10 object-cover shadow-sm ${avatarRadiusClass}`} alt="avatar" />
             <div className="sully-chat-info flex-1 min-w-0 flex flex-col items-start text-left">
-                <div className={`sully-chat-name font-bold ${primaryTextClass}`}>{chatCharacterDisplayName(activeCharacter)}</div>
+                <div className={`sully-chat-name font-bold ${primaryTextClass}`}>{nameNode}</div>
                 <div className="sully-chat-status flex items-center gap-2 flex-wrap">
                     {onlineStatusNode}
                     {lastTokenUsage && (

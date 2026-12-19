@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useOS } from '../context/OSContext';
 import BackButton from '../components/os/BackButton';
-import { ArrowClockwise, Newspaper, WarningCircle, ArrowSquareOut } from '@phosphor-icons/react';
+import { ArrowClockwise, WarningCircle, At, Heart, ChatCircle, Repeat, PaperPlaneTilt } from '@phosphor-icons/react';
 import { DB } from '../utils/db';
 import { RealtimeContextManager } from '../utils/realtimeContext';
 import { resolveHotNewsPlatforms } from '../utils/realtimeWorldCore';
@@ -77,105 +77,74 @@ const HotNewsApp: React.FC = () => {
     const fetchedTime = snapshot
         ? new Date(snapshot.fetchedAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
         : '';
+    // 自用二改：改成 Threads 那种动态流的样子。来源分页，「全部」把各来源交错排。
+    const [tab, setTab] = useState<string>('all');
+    const shown: HotNewsItem[] = tab === 'all'
+        ? (() => { const out: HotNewsItem[] = []; const max = Math.max(0, ...grouped.map(g => g.items.length)); for (let i = 0; i < max; i++) for (const g of grouped) if (g.items[i]) out.push(g.items[i]); return out; })()
+        : grouped.find(g => g.source === tab)?.items || [];
+    const ago = snapshot ? Math.max(1, Math.round((Date.now() - snapshot.fetchedAt) / 3600000)) : 0;
 
     return (
-        <div className="h-full w-full bg-[#f4efe4] flex flex-col font-serif text-stone-900">
-            {/* 顶栏 */}
-            <div className="bg-[#f4efe4] border-b-2 border-stone-800 shrink-0 sticky top-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
-                <div className="flex items-center px-4 py-3">
-                    <div className="flex items-center gap-2 w-full">
-                        <BackButton onClick={closeApp} className="text-stone-700" />
-                        <h1 className="text-xl font-bold tracking-wide text-stone-800 flex items-center gap-2">
-                            <Newspaper size={22} weight="fill" /> 热点日报
-                        </h1>
-                        <button
-                            onClick={forceRefresh}
-                            disabled={loading}
-                            className="ml-auto p-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform disabled:opacity-40"
-                            title="真·刷新（强制重新拉取本时段）"
-                        >
-                            <ArrowClockwise size={20} weight="bold" className={`text-stone-700 ${loading ? 'animate-spin' : ''}`} />
+        <div className="h-full w-full bg-white flex flex-col text-neutral-900">
+            <div className="bg-white/95 backdrop-blur shrink-0 sticky top-0 z-10 border-b border-neutral-200" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="flex items-center px-3 py-2.5 gap-2">
+                    <BackButton onClick={closeApp} className="text-neutral-800" />
+                    <div className="flex-1 flex justify-center"><At size={28} weight="bold" /></div>
+                    <button onClick={forceRefresh} disabled={loading} aria-label="刷新"
+                        className="p-2 rounded-full active:bg-black/5 active:scale-90 transition-transform disabled:opacity-40">
+                        <ArrowClockwise size={20} weight="bold" className={loading ? 'animate-spin' : ''} />
+                    </button>
+                </div>
+                <div className="flex gap-1.5 overflow-x-auto no-scrollbar px-3 pb-2.5">
+                    {[{ source: 'all' }, ...grouped].map(g => (
+                        <button key={g.source} onClick={() => setTab(g.source)}
+                            className={`shrink-0 px-3.5 py-1.5 rounded-full text-[13px] font-semibold border transition ${tab === g.source ? 'bg-neutral-900 text-white border-neutral-900' : 'bg-white text-neutral-600 border-neutral-300'}`}>
+                            {g.source === 'all' ? '为你推荐' : g.source}
                         </button>
-                    </div>
+                    ))}
                 </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto no-scrollbar px-4 pb-24">
-                {/* 报头 */}
-                <div className="text-center pt-4 pb-3 border-b border-stone-400">
-                    <p className="text-[10px] tracking-[0.4em] text-stone-500 uppercase">SullyOS·糯米机 Daily</p>
-                    <h2 className="text-3xl font-black tracking-tight mt-1">今 日 热 点</h2>
-                    {snapshot && (
-                        <p className="text-[11px] text-stone-500 mt-1.5">
-                            {snapshot.date} · {snapshot.slotLabel}版（{SLOT_WINDOW[snapshot.slot] || ''}） · 更新于 {fetchedTime}
-                        </p>
-                    )}
-                </div>
-
-                {/* 可视化声明 */}
-                <div className="my-3 bg-stone-800 text-stone-100 rounded-lg px-3 py-2.5 text-[11px] leading-relaxed flex gap-2">
-                    <WarningCircle size={16} weight="fill" className="shrink-0 mt-0.5 text-amber-300" />
-                    <span>
-                        这只是<b>热点可视化</b>。聊天时角色会知道<b>这些热点</b>，但不一定会主动提。
-                        当作背景认知自然存在；偶尔也会主动<b>分享成新闻卡片</b>找你聊。
-                        {realtimeConfig.newsEnabled
-                            ? '（已开启：角色会真的看到这些）'
-                            : '（未开启「实时感知 → 新闻热点」，角色暂时看不到，去设置打开后才会聊）'}
-                    </span>
-                </div>
-
-                {/* 内容 */}
-                {loading && !snapshot && (
-                    <div className="text-center text-stone-400 py-16 text-sm">正在召回热点…</div>
+            <div className="flex-1 overflow-y-auto no-scrollbar pb-24">
+                {!realtimeConfig.newsEnabled && (
+                    <div className="mx-3 mt-3 rounded-xl bg-neutral-100 px-3 py-2.5 text-[12px] text-neutral-600 flex gap-2">
+                        <WarningCircle size={16} weight="fill" className="shrink-0 mt-0.5" />
+                        <span>角色现在还看不到这些。去「设置 → 实时感知 → 新闻热点」打开后，角色聊天时就会像自己刷过 Threads 一样知道这些事。</span>
+                    </div>
                 )}
-
+                {loading && !snapshot && <div className="text-center text-neutral-400 py-16 text-sm">正在加载…</div>}
                 {error && !snapshot && (
-                    <div className="text-center text-stone-500 py-12 px-6 text-sm leading-relaxed">
-                        <WarningCircle size={32} weight="thin" className="mx-auto mb-3 text-stone-400" />
+                    <div className="text-center text-neutral-500 py-12 px-6 text-sm leading-relaxed">
+                        <WarningCircle size={32} weight="thin" className="mx-auto mb-3 text-neutral-400" />
                         {error}
                     </div>
                 )}
-
-                {snapshot && grouped.length > 0 && (
-                    <div className="mt-1 divide-y divide-stone-300">
-                        {grouped.map(({ source, items }) => (
-                            <section key={source} className="py-3">
-                                <h3 className="text-sm font-black text-stone-800 mb-2 flex items-center gap-2 before:content-[''] before:w-1 before:h-4 before:bg-red-700 before:rounded">
-                                    {source}
-                                </h3>
-                                <ol className="space-y-2">
-                                    {items.map((it, i) => (
-                                        <li key={i} className="flex gap-2 text-[13px] leading-snug">
-                                            <span className="font-black text-red-700 w-5 shrink-0 text-right">{i + 1}</span>
-                                            <div className="flex-1 min-w-0">
-                                                {it.url ? (
-                                                    <a
-                                                        href={it.url}
-                                                        target="_blank"
-                                                        rel="noreferrer"
-                                                        className="text-stone-800 hover:text-red-700 hover:underline decoration-stone-400 inline-flex items-start gap-1"
-                                                    >
-                                                        <span>{it.title}</span>
-                                                        <ArrowSquareOut size={11} weight="bold" className="shrink-0 mt-1 text-stone-400" />
-                                                    </a>
-                                                ) : (
-                                                    <span className="text-stone-800">{it.title}</span>
-                                                )}
-                                                {it.desc && it.desc !== it.title && (
-                                                    <p className="text-[11px] text-stone-500/90 leading-snug mt-0.5">{it.desc}</p>
-                                                )}
-                                            </div>
-                                        </li>
-                                    ))}
-                                </ol>
-                            </section>
-                        ))}
-                    </div>
-                )}
-
+                {snapshot && shown.map((it, i) => {
+                    const src = it.source || '热点';
+                    return (
+                        <article key={`${src}-${i}`} className="flex gap-3 px-4 py-3.5 border-b border-neutral-100">
+                            <div className="w-9 h-9 rounded-full bg-neutral-900 text-white flex items-center justify-center text-[13px] font-bold shrink-0">{src.replace(/^韩国|^韩文/, '')[0] || src[0]}</div>
+                            <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-1.5 text-[14px]">
+                                    <span className="font-semibold truncate">{src}</span>
+                                    <span className="text-neutral-400 shrink-0">{ago}小时</span>
+                                </div>
+                                <p className="text-[15px] leading-snug mt-0.5 break-words">{it.title}</p>
+                                {it.desc && it.desc !== it.title && <p className="text-[13px] text-neutral-500 leading-snug mt-1 break-words">{it.desc}</p>}
+                                <div className="flex items-center gap-5 mt-2 text-neutral-500">
+                                    <Heart size={19} /><ChatCircle size={19} /><Repeat size={19} />
+                                    {it.url && (
+                                        <a href={it.url} target="_blank" rel="noreferrer" aria-label="打开原文" className="active:text-neutral-900"><PaperPlaneTilt size={19} /></a>
+                                    )}
+                                </div>
+                            </div>
+                        </article>
+                    );
+                })}
                 {snapshot && (
-                    <p className="text-center text-[10px] text-stone-400 mt-6 tracking-wide">
-                        — 数据来自 news.orz.ai 多平台热榜 · 每天 6 个时段自动更新 · 点右上角可手动刷新 —
+                    <p className="text-center text-[11px] text-neutral-400 mt-6 px-6 leading-relaxed">
+                        {snapshot.date} {snapshot.slotLabel}（{SLOT_WINDOW[snapshot.slot] || ''}）· 更新于 {fetchedTime}<br />
+                        角色会把这些当成自己在 Threads 上刷到的话题，不一定每条都主动提。
                     </p>
                 )}
             </div>

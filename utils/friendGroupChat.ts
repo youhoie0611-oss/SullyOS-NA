@@ -8,6 +8,7 @@
 import type { CharacterProfile, FriendGroup, FriendGroupLine, UserProfile } from '../types';
 import { ContextBuilder } from './context';
 import { safeResponseJson } from './safeApi';
+import { circleOf } from './socialCircle';
 
 export interface FriendGroupApi {
     baseUrl: string;
@@ -42,11 +43,16 @@ export function friendGroupMembers(
         const persona = [c.description, c.systemPrompt].filter(Boolean).join('\n').replace(/\s+/g, ' ').trim().slice(0, 400);
         out.push({ name: c.name, persona: persona || undefined, isHost: false });
     }
+    // 只写了名字的朋友：交际圈里有这个人就带上档案
+    const circle = circleOf(host.id);
     for (const raw of group.extraMembers) {
         const n = raw.trim();
         if (!n || seen.has(n)) continue;
         seen.add(n);
-        out.push({ name: n, isHost: false });
+        const p = circle.find(x => x.name.trim() === n);
+        const persona = p ? [p.relation && `${host.name}的${p.relation}`, p.brief, p.personality && `性格：${p.personality}`, p.speakingStyle && `说话方式：${p.speakingStyle}`]
+            .filter(Boolean).join('；').slice(0, 400) : '';
+        out.push({ name: n, persona: persona || undefined, isHost: false });
     }
     return out;
 }
@@ -115,7 +121,7 @@ ${recent.length ? `\n群里最近的聊天：\n"""\n${transcriptText(recent)}\n"
 格式（严格遵守）：每一行都是「名字: 内容」，名字必须和名单里的一字不差。一条消息一行，只输出聊天行，不要旁白、不要解释。`;
 
     const messages = await ContextBuilder.buildCharacterRequest(
-        { char: p.host, user: p.user, scene: 'group.charPrivate' },
+        { char: { ...p.host, memoryPalaceInjection: '' }, user: p.user, scene: 'group.charPrivate' },
         [{ role: 'system', content: prompt }, { role: 'user', content: '请按上述要求继续。' }],
     );
     const res = await fetch(`${p.api.baseUrl.replace(/\/+$/, '')}/chat/completions`, {

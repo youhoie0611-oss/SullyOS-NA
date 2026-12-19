@@ -15,6 +15,8 @@ import { extractContent, safeResponseJson } from './safeApi';
 import { trackEvent } from './analytics';
 import { DB } from './db';
 import { loadSparkRetention, pruneSparkPosts } from './sparkRetention';
+import { circleSparkPrompt, loadSocialCircle } from './socialCircle';
+import { lifeEventsFeedPrompt, loadLifeEvents } from './lifeEvents';
 
 export type SparkHandles = Record<string, SubAccount[]>;
 /** 谁触发的刷新：Spark App 自己，还是桌面组件。也是埋点「来源」属性的取值依据。 */
@@ -188,6 +190,8 @@ export async function refreshSparkFeed({ apiConfig, characters, userProfile, ide
     try {
         // 保留设置要在存新帖之前定下来：第一次刷新的新用户库还是空的，存完再判会被当成老用户
         await loadSparkRetention();
+        await loadSocialCircle();
+        await loadLifeEvents();
         const shuffledChars = [...characters].sort(() => 0.5 - Math.random());
         const selectedChars = shuffledChars.slice(0, Math.min(3, characters.length));
 
@@ -206,6 +210,8 @@ export async function refreshSparkFeed({ apiConfig, characters, userProfile, ide
 
 2. **路人/网友发帖 (70%)**:
    - 模拟真实的互联网生态：吃瓜群众、技术宅、美妆博主、情感树洞。
+
+${circleSparkPrompt(selectedChars.map(c => c.id), characters)}${selectedChars.map(c => { const t = lifeEventsFeedPrompt(c.id); return t ? `\n【${c.name}】${t}` : ''; }).join('')}
 
 ### 🚫 绝对禁令
 1. **禁止扮演用户**: 用户的网名是 "${socialProfile.name}"。绝对禁止生成 \`authorName\` 等于或近似 "${socialProfile.name}" 的帖子（无论是角色帖还是路人帖）。如果你想用类似的名字，请改成完全不同的网名。

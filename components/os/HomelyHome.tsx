@@ -51,7 +51,7 @@ export default function HomelyHome({onEditor, covered=false}:{onEditor?:(editor:
         {[
           {id:AppID.Call, icon:Phone, label:'电话'},
           {id:AppID.CheckPhone, icon:DeviceMobile, label:'查手机'},
-          {id:AppID.Date, icon:Heart, label:'见面'},
+          {id:AppID.Date, icon:Heart, label:'日常'},
         ].map(({id,icon:Icon,label})=>{
           const item=shortcut('homely-'+id,id,launchForResident);
           return <button key={id} {...item.props} className="relative min-w-0">

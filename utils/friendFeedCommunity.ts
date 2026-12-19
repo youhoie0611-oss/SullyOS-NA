@@ -2,6 +2,8 @@ import type {CharacterProfile} from '../types';
 import type {FriendFeedState, FriendPost} from './friendFeed';
 import {friendAccountRef, followsFriendPost, knowsFriendAccount} from './friendFeedGraph';
 import {friendAccounts, type FriendFeedSettings} from './friendFeedSettings';
+import {circleFeedPrompt} from './socialCircle';
+import {lifeEventsFeedPrompt} from './lifeEvents';
 
 export function weightedFriendPick<T>(entries:{value:T;weight:number}[],random=Math.random):T|undefined {
     const eligible=entries.filter(e=>Number.isFinite(e.weight)&&e.weight>0),total=eligible.reduce((n,e)=>n+e.weight,0);
@@ -37,5 +39,6 @@ export function friendCommunityPrompt(settings:FriendFeedSettings,char:Character
     return '共同话题像开放的兴趣俱乐部，不是隔离的群。同话题不等于已经认识，不编造共同经历。你参与的话题：'+JSON.stringify(friendCommunityTags(settings,char))+
         '\n你自己的既有关系（按角色 ID 识人，仅影响你自己的态度，不主动公开关系隐私）：'+JSON.stringify(known.map(c=>({authorId:c.linkedCharId,name:c.name,identity:c.identity,affinity:c.affinity})))+
         '\n你自己的 NPC 联系人（名字沿用，只有公开身份可用于互动，不泄露私聊或备注）：'+JSON.stringify(contacts.map(c=>({name:c.name,identity:c.identity})))+
+        circleFeedPrompt(char.id)+lifeEventsFeedPrompt(char.id)+
         '\n相关路人优先从这些联系人、已加载世界书与本人公开生活中衍生；纯路人与这些关系无关。';
 }

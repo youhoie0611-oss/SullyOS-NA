@@ -42,6 +42,8 @@ import {
   HouseLine,
   SquaresFour,
   Leaf,
+  AddressBook,
+  SunHorizon,
 } from '@phosphor-icons/react';
 
 // SVG 图标库 - Phosphor Icons
@@ -88,6 +90,8 @@ export const Icons: Record<string, React.FC<{ className?: string }>> = {
   WorldHome: ({ className }) => <HouseLine className={className} weight="regular" />,
   AppManager: ({ className }) => <SquaresFour className={className} weight="regular" />,
   LifeRecord: ({ className }) => <Leaf className={className} weight="regular" />,
+  DailyLife: ({ className }) => <SunHorizon className={className} weight="regular" />,
+  SocialCircle: ({ className }) => <AddressBook className={className} weight="regular" />,
 };
 
 export const INSTALLED_APPS: AppConfig[] = [
@@ -104,7 +108,8 @@ export const INSTALLED_APPS: AppConfig[] = [
   { id: AppID.DesktopPet, name: '随行桌宠', icon: 'DesktopPet', color: 'amber' },
   { id: AppID.FriendFeed, name: '哔哔', icon: 'FriendFeed', color: 'emerald' },
   // { id: AppID.Browser, name: '浏览器', icon: 'Browser', color: 'blue' }, // Hidden
-  { id: AppID.Date, name: '见面', icon: 'Date', color: 'pink' },
+  // 自用二改：远距离设定不见面，「见面」的位置换成「日常」（PhoneShell 里 AppID.Date 渲染 DailyLifeApp）
+  { id: AppID.Date, name: '日常', icon: 'DailyLife', color: 'amber' },
   { id: AppID.User, name: '档案', icon: 'User', color: 'blue' },
   { id: AppID.LifeRecord, name: '生活记录', icon: 'LifeRecord', color: 'emerald' },
   { id: AppID.Bank, name: '存钱罐', icon: 'Bank', color: 'lime' }, // Hidden
@@ -118,7 +123,7 @@ export const INSTALLED_APPS: AppConfig[] = [
   { id: AppID.VRWorld, name: '彼方', icon: 'VRWorld', color: 'indigo' },
   { id: AppID.Schedule, name: '时光契约', icon: 'Schedule', color: 'cyan' },
   { id: AppID.Worldbook, name: '世界书', icon: 'Worldbook', color: 'indigo' },
-  { id: AppID.HotNews, name: '热点', icon: 'HotNews', color: 'red' },
+  { id: AppID.HotNews, name: 'Threads', icon: 'HotNews', color: 'slate' }, // 自用二改：热点改成 Threads 样式
   { id: AppID.FAQ, name: '使用帮助', icon: 'FAQ', color: 'indigo' },
   { id: AppID.Gallery, name: '相册', icon: 'Gallery', color: 'orange' },
   // iOS 包不带小红书，两个 App 不进桌面（docs/ios-package.md）；openApp 里另有一道闸。
@@ -136,6 +141,7 @@ export const INSTALLED_APPS: AppConfig[] = [
   { id: AppID.AppManager, name: '应用管理', icon: 'AppManager', color: 'slate' },
   { id: AppID.CharCreatorDev, name: '捏脸·开发', icon: 'CharCreatorDev', color: 'amber' }, // 仅开发模式显示（Launcher 过滤）
   { id: AppID.SpaceManager, name: '空间管家', icon: 'SpaceManager', color: 'violet' },
+  { id: AppID.SocialCircle, name: '交际圈', icon: 'SocialCircle', color: 'sky' }, // 自用二改
   // { id: AppID.QQBridge, name: 'QQ 桥', icon: 'QQBridge', color: 'sky' }, // Hidden temporarily
 ];
 
@@ -150,6 +156,11 @@ export const isAppInPackage = (appId: AppID): boolean => {
 
 /** 只在开发模式显示的 App：桌面（apps/Launcher.tsx）在开发模式外隐藏它们。 */
 export const DEV_ONLY_APP_IDS: ReadonlySet<string> = new Set([AppID.CharCreatorDev]);
+
+/** 自用二改：不需要的 App 只从桌面藏起来，数据和别处的入口都保留。 */
+export const MOD_HIDDEN_APP_IDS: ReadonlySet<string> = new Set([
+  AppID.Room, AppID.VRWorld, AppID.LifeSim, AppID.Game, AppID.Novel, AppID.Songwriting, AppID.Study, AppID.Bank,
+]);
 
 /**
  * 桌面模板组件的 open 能填的 App：已安装、且不是开发用的。组件库导入、协同安装、制作提示词和渲染时的点击都用这一份。
