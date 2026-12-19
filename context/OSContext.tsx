@@ -1,4 +1,5 @@
 import { bankMediaRow } from '../utils/bank/cafeBackupMedia';
+import { withApiFailover } from '../utils/apiFailover';
 import { isPlainBackupMessage } from '../utils/backupMessageRows';
 import { formatUnknownError, requestErrorAdvice, textErrorAdvice, type ErrorAdvice } from '../utils/errorSelfCheck';
 import { shortenOutputLimitText } from '../utils/outputLimit';
@@ -1740,12 +1741,17 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       };
 
       Object.assign(patchedFetch, { __sullyAnthropic: true });
+      // 自用二改：对话请求出错先自己重试，连续失败自动换到别的分组的预设（utils/apiFailover.ts）
+      const failoverFetch = withApiFailover(patchedFetch as typeof fetch, {
+          getPresets: () => errorRoutes.current.apiPresets || [],
+          onSwitch: ({ to }) => { try { addToast(`API 一直出错，已自动换到「${to}」`, 'info'); } catch { /* ignore */ } },
+      });
       try {
-          window.fetch = patchedFetch;
+          window.fetch = failoverFetch;
       } catch (e) {
           try {
               Object.defineProperty(window, 'fetch', {
-                  value: patchedFetch,
+                  value: failoverFetch,
                   writable: true,
                   configurable: true
               });

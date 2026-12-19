@@ -1,4 +1,5 @@
 import BackupProgressDialog from '../components/settings/BackupProgressDialog';
+import { readApiFailoverSettings, writeApiFailoverSettings } from '../utils/apiFailover';
 import DatabaseRescue from '../components/DatabaseRescue';
 import { isLargeValueReadError } from '../utils/indexedDbRead';
 import type { RescueExportOptions } from '../utils/userSpaceBackup';
@@ -2949,6 +2950,7 @@ const Settings: React.FC = () => {
                   meta={{ appId: 'settings', appName: '设置' }}
                 />
                 <DemoModelRow />
+                <ApiFailoverRow />
                 <p className="text-xs text-slate-500 leading-relaxed break-words pl-1">
                   当前使用独立模型的角色为：{characters.filter(c => c.dialogueApi).map(c => c.name).join('、') || '暂无'}
                 </p>
@@ -4476,6 +4478,21 @@ const Settings: React.FC = () => {
 };
 
 // Initialise editable drafts only after persisted settings have been restored.
+// 自用二改：API 出错自动重试 + 换组的开关（utils/apiFailover.ts）
+const ApiFailoverRow: React.FC = () => {
+  const [settings, setSettings] = React.useState(readApiFailoverSettings);
+  const toggle = () => { const next = { ...settings, enabled: !settings.enabled }; writeApiFailoverSettings(next); setSettings(next); };
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-3.5 flex items-center justify-between gap-3">
+      <div>
+        <div className="text-xs font-bold text-slate-600">出错自动重试，再不行就换组</div>
+        <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">API 出错时先自己重试 {settings.retries} 次；还是失败，就自动换到另一个分组的预设。注意：超时重试可能多算一次费用。</p>
+      </div>
+      <Switch aria-label="出错自动重试并换组" checked={settings.enabled} onChange={toggle} />
+    </div>
+  );
+};
+
 export default function SettingsEntry() {
     const { isDataLoaded } = useOS();
     return isDataLoaded ? <Settings /> : <div role="status">正在读取设置…</div>;

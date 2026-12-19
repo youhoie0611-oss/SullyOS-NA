@@ -32,7 +32,7 @@ describe('story theater billing safety wiring', () => {
     });
 
     it('does not silently issue a second physical chat completion request', () => {
-        const interceptorSource = sliceBetween(osContextSource, 'const patchedFetch = async', 'window.fetch = patchedFetch;');
+        const interceptorSource = sliceBetween(osContextSource, 'const patchedFetch = async', 'window.fetch = failoverFetch;' /* 自用二改：外层多包了一层自动重试/换组（utils/apiFailover.ts，可在设置里关） */);
 
         // 真正发出请求的只有 fetchLlm 这一处；fetchLlm 内每条分支只调一次 transport，不自动重试
         expect(interceptorSource.match(/await (?:originalFetch|fetchLlm|modelTransport|androidModelHttp|demoModelFetch)\(/g) || []).toHaveLength(1);
@@ -41,7 +41,7 @@ describe('story theater billing safety wiring', () => {
     });
 
     it('labels story requests and wires same-endpoint evidence into CORS diagnostics', () => {
-        const interceptorSource = sliceBetween(osContextSource, 'const patchedFetch = async', 'window.fetch = patchedFetch;');
+        const interceptorSource = sliceBetween(osContextSource, 'const patchedFetch = async', 'window.fetch = failoverFetch;' /* 自用二改：外层多包了一层自动重试/换组（utils/apiFailover.ts，可在设置里关） */);
 
         expect(storySource).toContain("purpose = '剧情见面生成',");
         expect(storySource).toContain("__sullyMeta: { appId: 'date', appName: '见面', ...theaterCharMeta, purpose }");
