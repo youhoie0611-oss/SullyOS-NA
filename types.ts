@@ -1168,6 +1168,27 @@ export interface ConvTopic {
     span?: number;
 }
 
+/** 自用二改：查手机里「朋友们的群」的一条消息 */
+export interface FriendGroupLine {
+    speaker: string;
+    text: string;
+}
+
+/** 自用二改：机主和朋友们的群，见 utils/friendGroupChat.ts */
+export interface FriendGroup {
+    id: string;
+    name: string;
+    /** 神经链接里的真实角色（不含机主） */
+    memberCharIds: string[];
+    /** 只有名字的虚构朋友 */
+    extraMembers: string[];
+    /** 群的背景设定，例如「高中同学群」 */
+    note?: string;
+    lines: FriendGroupLine[];
+    createdAt: number;
+    updatedAt: number;
+}
+
 export interface PhoneContact {
     id: string;
     name: string;
@@ -3511,6 +3532,7 @@ export interface CharacterProfile {
       sendToChat?: boolean;    // 查手机生成的内容是否同步到私聊（默认 true）
       contacts?: PhoneContact[]; // 人际关系系统：机主的通讯录
       allowFictionalContacts?: boolean; // 是否允许生成虚构 NPC 联系人；false=只与神经链接里的真实角色来往（默认 true）
+      friendGroups?: FriendGroup[]; // 自用二改：机主和朋友们的群（用户不在群里，只能偷看）
       aiAgent?: {                 // 智能体 App：偷看到的「AI 也在玩 AI」记录
           sessions: AiSession[];
           cards?: TavernCard[];  // 酒馆里建的角色卡

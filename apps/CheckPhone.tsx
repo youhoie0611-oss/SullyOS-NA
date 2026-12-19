@@ -26,12 +26,13 @@ import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } fr
 import { getCheckPhoneApi, getRawCheckPhoneApiSlot, resolveCheckPhoneApi, setCheckPhoneApi } from '../utils/checkPhoneApi';
 import ApiSlotEditor from '../components/settings/ApiSlotEditor';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
+import FriendGroupsApp from '../components/checkphone/FriendGroupsApp';
 import {
     User, Phone, ChatCircleDots, ChatCircle, ShoppingBag, Hamburger, Compass, GearSix,
     Plus, SignOut, CaretLeft, CaretRight, Cloud, ImagesSquare, LockSimple, Package,
     Storefront, Heart, ArrowsClockwise, Tray, DotsThree, ClockCounterClockwise, Sparkle,
     UsersThree, UserPlus, Prohibit, LinkSimple, PaperPlaneTilt, PencilSimple, Trash,
-    Robot, Brain, MaskHappy, Question, PaintBrush
+    Robot, Brain, MaskHappy, Question, PaintBrush, ChatsCircle
 } from '@phosphor-icons/react';
 
 type LayoutId = NonNullable<PhoneCustomApp['layout']>;
@@ -2097,6 +2098,7 @@ ${olderText}
     const taobaoSub = orderRecords.length ? `${orderRecords.length} 笔订单` : '还没有订单';
     // 「联系人」主卡副标题：TA 通讯录里的人数（不含用户自己）
     const contactCount = contacts.filter(c => !isUserName(c.name)).length;
+    const friendGroupCount = targetChar?.phoneState?.friendGroups?.length || 0;
     const contactsSub = contactCount ? `${contactCount} 位联系人` : '轻触扫描通讯录';
     const aiSub = aiSessions.length ? `${aiSessions.length} 段对话 · TA 的小手机` : '轻触偷看';
 
@@ -3404,6 +3406,10 @@ ${olderText}
                     onClick={() => { setActiveAppId('waimai'); trackEvent('打开查手机子应用', { subApp: 'waimai' }); }} />
                 <HomeCard icon={<ShoppingBag size={24} weight="light" />} label="淘宝" sub={taobaoSub} accent="#ff7a45"
                     onClick={() => { setActiveAppId('taobao'); trackEvent('打开查手机子应用', { subApp: 'taobao' }); }} />
+                {/* 自用二改：机主和朋友们的群（用户不在群里） */}
+                <HomeCard icon={<ChatsCircle size={24} weight="light" />} label="朋友群" spanFull
+                    sub={friendGroupCount ? `${friendGroupCount} 个群` : '偷看 TA 和朋友们的群聊'} accent="#5eead4"
+                    onClick={() => setActiveAppId('friend_groups')} />
             </div>
 
             {/* 智能体：偷看「TA 的小手机」 —— 给个抢眼的横条入口 */}
@@ -3705,6 +3711,11 @@ ${olderText}
                     {activeAppId === 'evidence_detail' && renderEvidenceDetail()}
                     {activeAppId === 'contacts' && renderContactsList()}
                     {activeAppId === 'contact_detail' && renderContactDetail()}
+                    {activeAppId === 'friend_groups' && targetChar && (
+                        <FriendGroupsApp host={targetChar} characters={characters} user={userProfile}
+                            api={effectiveApiConfig as any} updateCharacter={updateCharacter} addToast={addToast}
+                            askConfirm={askConfirm} onBack={() => setActiveAppId('home')} />
+                    )}
                     {activeAppId === 'call' && renderCallList()}
                     {activeAppId === 'taobao' && renderShop()}
                     {activeAppId === 'waimai' && renderFood()}
