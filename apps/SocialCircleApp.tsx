@@ -1,6 +1,7 @@
 // 自用二改：交际圈档案库。原作 SullyOS（qegj567-cloud/SullyOS），非商用。
 // 主角身边的朋友、同学、家人放在这里，不占神经链接。数据和世界书同步见 utils/socialCircle.ts。
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { affinityLabel, getPair, loadAffinity, notableAffinities, setAffinityValue, subscribeAffinity } from '../utils/affinity';
 import { AddressBook, Plus, Heart, UserCircle, ArrowUpRight, Trash, Camera } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import BackButton from '../components/os/BackButton';
@@ -48,6 +49,8 @@ const SocialCircleApp: React.FC = () => {
     const { requestConfirm, confirmDialog } = useConfirmDialog();
 
     useEffect(() => { void loadSocialCircle(); }, []);
+    const [, setAffTick] = useState(0);
+    useEffect(() => { void loadAffinity(); return subscribeAffinity(() => setAffTick(n => n + 1)); }, []);
     useLocalBackHandler(() => { if (draft) { setDraft(null); return true; } return false; }, 70, !!draft);
 
     const owner = characters.find(c => c.id === ownerId);
@@ -147,6 +150,7 @@ const SocialCircleApp: React.FC = () => {
                     <span className="font-bold text-[14px] text-slate-800 truncate">{p.name}</span>
                     {p.relation && <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 shrink-0">{p.relation}</span>}
                     {p.promotedCharId && characters.some(c => c.id === p.promotedCharId) && <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 shrink-0">正式角色</span>}
+                    {owner && (() => { const v = getPair(owner, owner.name, p.name).value; return <span className={`ml-auto text-[11px] px-1.5 py-0.5 rounded-full shrink-0 ${v >= 25 ? 'bg-rose-50 text-rose-500' : v >= 0 ? 'bg-slate-50 text-slate-400' : 'bg-indigo-50 text-indigo-500'}`}>{affinityLabel(v)} {v}</span>; })()}
                 </div>
                 <div className="text-[12px] text-slate-400 truncate mt-0.5">{p.brief || p.handle || '还没写介绍'}</div>
             </div>
@@ -196,6 +200,20 @@ const SocialCircleApp: React.FC = () => {
                     <Field label="一句话介绍" value={draft.brief} onChange={v => setDraft({ ...draft, brief: v })} placeholder="例如：同一个篮球社，嘴贫但讲义气" multiline max={300} />
                     <Field label="哔哔 / Spark 网名" value={draft.handle} onChange={v => setDraft({ ...draft, handle: v })} placeholder="例如：minsu_0412" max={30} />
                     <Field label={`跟${userProfile.name}的关系`} value={draft.relationToUser} onChange={v => setDraft({ ...draft, relationToUser: v })} placeholder="例如：见过几次面、偷偷喜欢你" max={200} />
+                    <Field label="秘密（只有很信任的人才知道，不会出现在动态里）" value={draft.secret} onChange={v => setDraft({ ...draft, secret: v })} placeholder="例如：其实在偷偷准备转学、暗恋学妹" multiline max={300} />
+                    {saved && owner && (() => {
+                        const bond = getPair(owner, owner.name, saved.name);
+                        const others = notableAffinities(owner).filter(x => (x.a === saved.name || x.b === saved.name) && x.a !== owner.name && x.b !== owner.name);
+                        return (
+                            <div className="rounded-2xl bg-white border border-slate-100 p-3 space-y-2">
+                                <div className="flex items-center justify-between text-[12px] font-bold text-slate-500"><span>跟{owner.name}的好感度</span><span className="text-rose-500">{affinityLabel(bond.value)} · {bond.value}</span></div>
+                                <input type="range" min={-100} max={100} value={bond.value} onChange={e => void setAffinityValue(owner, owner.name, saved.name, Number(e.target.value))} className="w-full accent-rose-400" />
+                                {bond.lastReason && <div className="text-[11px] text-slate-400">最近：{bond.lastReason}</div>}
+                                {others.length > 0 && <div className="pt-1 space-y-1">{others.map(x => <div key={`${x.a}|${x.b}`} className="text-[12px] text-slate-500">跟{x.a === saved.name ? x.b : x.a}：{affinityLabel(x.value)}（{x.value}）{x.lastReason ? ` · ${x.lastReason}` : ''}</div>)}</div>}
+                                <div className="text-[11px] text-slate-400 leading-snug">会随着日常里发生的事变化，过几天也会慢慢回到原本的样子。</div>
+                            </div>
+                        );
+                    })()}
                     {isClose && (
                         <div className="space-y-4 rounded-2xl bg-sky-50/70 border border-sky-100 p-3">
                             <div className="flex items-center gap-1.5 text-sky-600 text-[12px] font-bold"><Heart size={14} weight="fill" /> 亲近的人才有的细节</div>

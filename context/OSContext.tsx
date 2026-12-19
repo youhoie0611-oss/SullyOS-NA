@@ -45,6 +45,7 @@ import { loadSocialCircle } from '../utils/socialCircle';
 import { loadLifeEvents } from '../utils/lifeEventsStore';
 import { loadCharStates } from '../utils/charState';
 import { loadPreferences } from '../utils/preferInstead';
+import { loadAffinity } from '../utils/affinity';
 import { koreaCharTimezonePatch, koreaRealtimeMigrate } from '../utils/koreaDefaults';
 import { customAppPlaysSound, primeCustomAppAudio } from '../utils/customApps/hostAudio';
 import { getInstalledCustomAppsSnapshot, loadInstalledCustomApps } from '../utils/customApps/installed';
@@ -2235,6 +2236,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         void loadSocialCircle(true);
         void loadLifeEvents();
         void loadCharStates();
+        void loadAffinity();
         const refreshedMounts = await DB.repairMountedWorldbookSwitches(dbChars, dbWorldbooks);
         let finalChars = dbChars.map(char => refreshedMounts.get(char.id) ?? char);
         // 自用二改：主角住在韩国，没设过时区的角色默认按首尔时间过日子
@@ -5972,6 +5974,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           void loadLifeEvents(true);
           void loadCharStates(true);
           void loadPreferences(true);
+          void loadAffinity(true);
           const refreshedMounts = await DB.repairMountedWorldbookSwitches(restoredChars, books);
           const chars = restoredChars.map(char => refreshedMounts.get(char.id) ?? char);
           const novelList = await DB.getAllNovels();

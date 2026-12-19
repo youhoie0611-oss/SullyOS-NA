@@ -36,6 +36,8 @@ export interface CirclePerson {
     /** 跟用户的关系，例如「暗恋你」「后来成了你的男朋友」 */
     relationToUser?: string;
     notes?: string;
+    /** 自用二改：秘密。只有很信任的人才知道，不会出现在动态、公开场合 */
+    secret?: string;
     /** 升级成正式角色后，那个角色的 id */
     promotedCharId?: string;
     /** 自用二改：加好友（升级）的时间，好友页「我发出的申请」用 */
@@ -119,6 +121,7 @@ export function circlePersonContent(p: CirclePerson, ownerName: string, userName
             line(`和${userName}的关系`, p.relationToUser),
             line('补充', p.notes),
         ] : [line(`和${userName}的关系`, p.relationToUser)]),
+        p.secret?.trim() ? `【${p.name}的秘密】${p.secret.trim()}（这是秘密：${p.name}只会告诉很信任、关系非常好的人；不会在动态、群聊、公开场合提起，别人问起会搪塞。${ownerName}${p.closeness === 'close' ? '知道这件事' : '不一定知道这件事，除非两人关系变得非常好'}。）\n` : '',
     ].join('');
     const tail = `${p.name}有自己的生活和社交帐号，会出现在${ownerName}的日常、朋友群和社交动态里；${p.name}不是用户本人。`;
     return (head + body + tail).trim();
@@ -175,7 +178,7 @@ export function circleSchedulePrompt(ownerCharId: string): string {
 }
 
 /** 从交际圈里挑这个时段可能遇到的人：日程描述里点名的优先，其余按亲近程度随机。 */
-export function pickCircleEncounter(ownerCharId: string, slotText: string, random = Math.random): CirclePerson[] {
+export function pickCircleEncounter(ownerCharId: string, slotText: string, random = Math.random, weight: (p: CirclePerson) => number = () => 1): CirclePerson[] {
     const people = circleOf(ownerCharId);
     if (!people.length) return [];
     const named = people.filter(p => slotText.includes(p.name) || (p.handle && slotText.includes(p.handle)));
@@ -183,7 +186,9 @@ export function pickCircleEncounter(ownerCharId: string, slotText: string, rando
     // 睡觉、洗澡、独处休息的时段不会凭空碰到人
     if (/睡|入眠|就寝|午休|洗澡|沐浴|发呆|独处|一个人/.test(slotText)) return [];
     if (random() > 0.6) return [];
-    const pool = people.flatMap(p => p.closeness === 'close' ? [p, p, p] : [p]);
-    const first = pool[Math.floor(random() * pool.length)];
-    return first ? [first] : [];
+    const weighted = people.map(p => ({ p, w: (p.closeness === 'close' ? 3 : 1) * Math.max(0, weight(p)) })).filter(x => x.w > 0);
+    const total = weighted.reduce((n, x) => n + x.w, 0);
+    let r = random() * total;
+    for (const x of weighted) { r -= x.w; if (r <= 0) return [x.p]; }
+    return weighted.length ? [weighted[weighted.length - 1].p] : [];
 }

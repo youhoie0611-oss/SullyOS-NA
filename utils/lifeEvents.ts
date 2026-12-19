@@ -17,6 +17,7 @@ import { appendFriendGroupLines } from './friendGroupChat';
 import type { UserProfile } from '../types';
 import { SOCIAL_CIRCLE_WORLDBOOK_GROUP, type CirclePerson } from './socialCircle';
 import { upsertModWorldbook } from './modWorldbookWriter';
+import { AFFINITY_SECTION_FORMAT, applyAffinityChanges, parseAffinityChanges, type AffinityChange } from './affinity';
 import { applyStateChanges, parseStateChanges, STATE_SECTION_FORMAT, type StateChanges } from './charState';
 
 export { LIFE_EVENTS_ASSET_KEY, loadLifeEvents, getLifeEventsSync, recentLifeEvents, lifeEventsFeedPrompt, type LifeEvent } from './lifeEventsStore';
@@ -25,7 +26,7 @@ import { loadLifeEvents, recentLifeEvents, saveLifeEvents, WORLDBOOK_EVENTS, typ
 // ── 一次请求的输出格式 ──
 
 export const LIFE_EVENT_OUTPUT_FORMAT = (charName: string, friendNames: string[]) => `
-### 输出格式（严格按下面五段输出，段名一字不差，每段之间空一行）
+### 输出格式（严格按下面各段输出，段名一字不差，每段之间空一行）
 === 剧情 ===
 12 到 18 行「一行一拍」：每行以 [一个 emoji] 开头，接一个画面、动作或台词，台词用「」包起来并写清是谁说的。
 
@@ -40,7 +41,8 @@ ${friendNames[0]}事后发的一则动态，格式「${friendNames[0]}: 正文�
 
 === 一句话纪录 ===
 用一句话写清楚：什么时候、在哪、跟谁、做了什么、有什么值得记住的小事（给${charName}自己记得用，第三人称）。
-${STATE_SECTION_FORMAT}`;
+${STATE_SECTION_FORMAT}
+${AFFINITY_SECTION_FORMAT([charName, ...friendNames])}`;
 
 export interface LifeEventSections {
     lines: TheaterLine[];
@@ -49,6 +51,7 @@ export interface LifeEventSections {
     friendPost?: { speaker: string; text: string };
     summary: string;
     state?: StateChanges;
+    affinity?: AffinityChange[];
 }
 
 export function parseLifeEventSections(raw: string, charName: string, friendNames: string[]): LifeEventSections {
@@ -79,6 +82,7 @@ export function parseLifeEventSections(raw: string, charName: string, friendName
         friendPost: friendPost && friendPost.text ? friendPost : undefined,
         summary: find('纪录').replace(/\s+/g, ' ').trim(),
         state: parseStateChanges(find('近况')),
+        affinity: parseAffinityChanges(find('关系变化'), [charName, ...friendNames]),
     };
 }
 
@@ -166,6 +170,9 @@ export async function applyLifeEvent(p: {
 
     // 近况：新的约定、在忙的事、完成了的
     if (sections.state) { try { await applyStateChanges(owner, sections.state); } catch (e) { console.warn('[life] 近况更新失败', e); } }
+
+    // 好感度：吵架、和好、在一起……
+    if (sections.affinity?.length) { try { await applyAffinityChanges(owner, sections.affinity); } catch (e) { console.warn('[life] 好感度更新失败', e); } }
 
     // 升级成正式角色的朋友也记得这件事
     for (const friend of people) {

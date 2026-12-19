@@ -10,6 +10,7 @@ import { safeResponseJson, extractContent } from './safeApi';
 import { generateSlotTheater } from './theaterGenerator';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
 import { loadSocialCircle, pickCircleEncounter, type CirclePerson } from './socialCircle';
+import { affinityText, encounterWeight, loadAffinity } from './affinity';
 import { applyLifeEvent, LIFE_EVENT_OUTPUT_FORMAT, parseLifeEventSections, type LifeEventDeps } from './lifeEvents';
 
 interface Api { baseUrl: string; apiKey: string; model: string }
@@ -28,7 +29,7 @@ function encounterPrompt(char: CharacterProfile, user: UserProfile, slotText: st
 **时间点**：${startTime}，「${char.name}」正在：${slotText}
 **这个时段 ta 会碰到交际圈里的人**：
 ${who}
-
+${affinityText(char, [char.name, ...people.map(p => p.name)]) ? `\n${affinityText(char, [char.name, ...people.map(p => p.name)])}\n（这段戏要照上面的关系现况来演：关系僵的会尴尬、冷淡或者趁机和好；关系好的自然亲近。）\n` : ''}
 请以**第三人称·上帝视角**写一段这个时段真实发生的生活片段：「${char.name}」和上面的人碰面、相处、聊天，中间发生一件具体的小事（玩笑、八卦、小摩擦、帮忙、约下次……），最后有个收束。
 
 ### 铁律
@@ -56,7 +57,8 @@ export async function generateDailyLifeScene(
     if (!force && slot.theater?.lines.length) return schedule;
     await loadSocialCircle();
     const slotText = [slot.activity, slot.location && `在${slot.location}`, slot.description].filter(Boolean).join('，');
-    const people = pickCircleEncounter(char.id, slotText);
+    await loadAffinity();
+    const people = pickCircleEncounter(char.id, slotText, Math.random, p => encounterWeight(char, p));
     if (!people.length) return generateSlotTheater(char, user, schedule, slotIndex, api, force);
 
     const recallChar = { ...char, memoryPalaceInjection: '', roomPlatesInjection: '' };

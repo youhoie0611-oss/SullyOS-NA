@@ -10,6 +10,7 @@ import { DB } from './db';
 import { safeResponseJson } from './safeApi';
 import { getSocialCircle, type CirclePerson } from './socialCircle';
 import { upsertModWorldbook } from './modWorldbookWriter';
+import { affinityLabel, getPair, loadAffinity } from './affinity';
 
 const ASSET_KEY = 'friend_relay_v1';
 const KEEP = 8;
@@ -100,11 +101,16 @@ export async function decideRelay(p: RelayParams): Promise<RelayDecision> {
         .slice(-20)
         .map(m => `${m.role === 'user' ? p.user.name : p.friend.name}: ${String(m.content).slice(0, 300)}`)
         .join('\n');
+    await loadAffinity();
+    const bond = getPair(p.owner, p.owner.name, p.person.name);
     const persona = [p.friend.description, p.person.personality && `性格：${p.person.personality}`, p.person.relationToUser && `跟${p.user.name}的关系：${p.person.relationToUser}`]
         .filter(Boolean).join('\n').slice(0, 800);
     const prompt = `你是「${p.friend.name}」，是「${p.owner.name}」的${p.person.relation || '朋友'}${p.person.closeness === 'close' ? '（很亲近）' : ''}。
 ${persona}
 
+你和${p.owner.name}现在的关系：${affinityLabel(bond.value)}（${bond.value}，-100~100）${bond.lastReason ? `，最近因为：${bond.lastReason}` : ''}。关系越好越愿意分享，关系僵的话可能懒得说、或者说的时候带点情绪。
+${p.person.secret ? `你自己的秘密：${p.person.secret}（不会随便转告，除非你很信任${p.owner.name}）。
+` : ''}
 你刚刚和「${p.user.name}」私聊（${p.user.name}是${p.owner.name}在网上谈恋爱的对象）。下面是你们最近的聊天：
 """
 ${transcript || '（还没聊什么）'}

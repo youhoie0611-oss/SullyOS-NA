@@ -114,3 +114,24 @@ describe('韩国默认值与时间', () => {
         expect(pickCircleEncounter('nobody', '睡觉', () => 0)).toEqual([]);
     });
 });
+
+import { applyDelta, driftPair, parseAffinityChanges, affinityLabel } from './affinity';
+
+describe('好感度', () => {
+    it('解析关系变化，只认在场的人', () => {
+        const r = parseAffinityChanges('지은 ~ 민준 | -12 | 为了小事吵架\n路人 ~ 민준 | +5 | x\n无', ['민준', '지은']);
+        expect(r).toEqual([{ x: '지은', y: '민준', delta: -12, reason: '为了小事吵架' }]);
+        expect(parseAffinityChanges('민준 ~ 서연 | +20 | 在一起了', ['민준', '서연'])[0].delta).toBe(20);
+    });
+    it('越接近上限越难涨，单次不超过 30', () => {
+        expect(applyDelta(0, 10)).toBe(10);
+        expect(applyDelta(90, 10)).toBeLessThan(92);
+        expect(applyDelta(0, 80)).toBe(30);
+        expect(applyDelta(-95, -20)).toBeGreaterThanOrEqual(-100);
+    });
+    it('每天往基准回落', () => {
+        const p = { a: 'a', b: 'b', value: -50, baseline: 50, updatedAt: 0 };
+        expect(driftPair(p, 5 * 86400_000).value).toBeGreaterThan(-50);
+        expect(affinityLabel(-70)).toBe('闹翻了');
+    });
+});
