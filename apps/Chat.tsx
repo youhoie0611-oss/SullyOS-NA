@@ -66,6 +66,7 @@ import { resolveChatTheme } from '../utils/groupChat/theme';
 import ChatHeader from '../components/chat/ChatHeaderShell';
 import { ShareFat } from '@phosphor-icons/react';
 import { availabilityOf, availabilityToast, clearPendingReply, getPendingReply, readMarkFor, readReplyLaterEnabled, setPendingReply } from '../utils/charAvailability';
+import KakaoChatSearch from '../components/chat/KakaoChatSearch';
 import { decideRelay, lastRelayAt, relayCirclePerson, relayPhonePatch, saveRelay } from '../utils/friendRelay';
 import {useChatTailProfileGesture} from '../hooks/useChatTailProfileGesture';
 import ChatCharacterProfile from '../components/chat/ChatCharacterProfile';
@@ -1990,6 +1991,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
     };
     const wakeAttemptRef = useRef<{ charId: string; at: number } | null>(null);
     const [readTick, setReadTick] = useState(0);
+    const [kakaoSearchOpen, setKakaoSearchOpen] = useState(false);
+    useEffect(() => setKakaoSearchOpen(false), [char?.id]);
     const replyLaterRef = useRef<() => void>(() => {});
     replyLaterRef.current = () => {
         if (!char || isTyping || instantChatPending) return;
@@ -4273,12 +4276,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
                 kakao={kakaoOn ? {
                     dark: kakaoDark,
                     unread: Object.entries(unreadMessages || {}).reduce((sum, [id, n]) => id === char.id ? sum : sum + (Number(n) || 0), 0),
-                    onSearch: () => setModalType('history-manager'),
+                    onSearch: () => setKakaoSearchOpen(true),
                     onCall: () => openApp(AppID.Call),
                     onMenu: () => setModalType('chat-settings'),
                 } : undefined}
              />}
 
+            {kakaoOn && kakaoSearchOpen && char && <KakaoChatSearch charId={char.id} dark={kakaoDark} onJump={id => void handleJumpToMessageInChat(id)} onClose={() => { setKakaoSearchOpen(false); if (windowedFocusMsgId !== null) void handleBackToCurrent(); }} />}
             <StreamingVoiceBar state={streamingVoice.state} onStop={stopStreamingVoice} />
             <div ref={scrollRef} {...tailProfileGesture} onScroll={handleChatScroll} onClick={() => setShowPanel('none')} className="sully-chat-messages flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain pt-6 pb-6 no-scrollbar" style={{ backgroundImage: activeTheme.type === 'custom' && activeTheme.user.backgroundImage ? 'none' : undefined }}>
                 <ChatSubtitleLayer enabled={translationEnabled && translationExpanded && translationStyle === 'subtitle'} settings={subtitleSettings}>
