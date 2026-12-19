@@ -1,0 +1,1 @@
+import{cM as m,aG as u}from"./vendor-react-oNaM0cDA.js";import{a as f,m as x}from"./assetUrl-CLuZq_2u.js";const g=({path:s,src:e,onError:t,...o})=>{const r=m.useMemo(()=>s?f(s):e?x(e):[],[s,e]),[i,a]=m.useState(0);return m.useEffect(()=>{a(0)},[r[0]]),u.jsx("img",{src:r[i]??void 0,...o,onError:n=>{i<r.length-1?a(i+1):t==null||t(n)}})};export{g as C};

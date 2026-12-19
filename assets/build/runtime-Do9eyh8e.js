@@ -1,0 +1,1 @@
+function d(n){var o,s,i;const t=(s=(o=n.chibiStudio)==null?void 0:o.vectorPet)==null?void 0:s.project,e=(i=t==null?void 0:t.figure)==null?void 0:i.body;return e==="01"||e==="02"?t:void 0}const c="./like520/vector-studio/",r=()=>import(new URL(c+"petRuntime.js",document.baseURI).href);export{c as a,r as l,d as s};
