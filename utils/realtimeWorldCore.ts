@@ -14,6 +14,7 @@
  */
 
 import { nowInTimeZone } from './timezone';
+import { KOREAN_HOTNEWS_LABELS, fetchKoreanHotNews, isKoreanHotNewsPlatform } from './koreanHotNews';
 
 import { WEATHER_SOURCE_LABELS, weatherSourceOrder, type FreeWeatherSource, type WeatherSource } from './weatherSources';
 export { normalizeFreeWeatherSource, WEATHER_SOURCE_LABELS, type FreeWeatherSource, type WeatherSource } from './weatherSources';
@@ -626,13 +627,20 @@ export const HOTNEWS_PLATFORM_LABELS: Record<string, string> = {
     stackoverflow: 'Stack Overflow', github: 'GitHub', hackernews: 'Hacker News',
     sina_finance: '新浪财经', eastmoney: '东方财富', xueqiu: '雪球', cls: '财联社',
     tenxunwang: '腾讯网',
+    ...KOREAN_HOTNEWS_LABELS,
 };
 
-export const DEFAULT_HOTNEWS_PLATFORMS = ['weibo', 'zhihu', 'baidu', 'bilibili', 'douyin'];
+// 自用二改：默认改成韩国来源。原版默认是下面这组中文热榜。
+export const LEGACY_DEFAULT_HOTNEWS_PLATFORMS = ['weibo', 'zhihu', 'baidu', 'bilibili', 'douyin'];
+export const DEFAULT_HOTNEWS_PLATFORMS = ['kr_news', 'kr_trends', 'kr_ent', 'kr_wiki'];
 
-/** 平台清单：用户没配就用内置默认。 */
+/**
+ * 平台清单：用户没配就用内置默认。
+ * 从原版备份恢复过来的设置还是原版那组中文默认值（用户没动过），也当没配，换成韩国来源。
+ */
 export const resolveHotNewsPlatforms = (platforms?: string[]): string[] =>
-    (platforms && platforms.length > 0) ? platforms : DEFAULT_HOTNEWS_PLATFORMS;
+    (platforms && platforms.length > 0 && !sameHotNewsPlatforms(platforms, LEGACY_DEFAULT_HOTNEWS_PLATFORMS))
+        ? platforms : DEFAULT_HOTNEWS_PLATFORMS;
 
 /**
  * 使用 hot_news（news.orz.ai）获取中文多平台热榜。
@@ -644,6 +652,7 @@ export const fetchHotNews = async (platforms?: string[], perPlatform = 12, total
     const list = resolveHotNewsPlatforms(platforms);
 
     const perPlatformResults = await Promise.all(list.map(async (p): Promise<NewsItem[]> => {
+        if (isKoreanHotNewsPlatform(p)) return fetchKoreanHotNews(p, perPlatform);
         const label = HOTNEWS_PLATFORM_LABELS[p] || p;
         try {
             const res = await fetch(`${HOTNEWS_API_BASE_URL}/?platform=${encodeURIComponent(p)}`, {

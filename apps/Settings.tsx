@@ -135,9 +135,16 @@ import {
 const SullySupportPage = React.lazy(() => import('../components/settings/SullySupportPage'));
 const UsageStatsPage = React.lazy(() => import('../components/settings/UsageStatsPage'));
 import UsageLoading from '../components/settings/UsageLoading';
+import { resolveHotNewsPlatforms } from '../utils/realtimeWorldCore';
 
 // hot_news（news.orz.ai）可选热榜平台。key 必须与 API 的 ?platform= 完全一致。
+// 自用二改：前面五个是韩国来源（utils/koreanHotNews.ts），后面是原版的中文热榜。
 const HOTNEWS_PLATFORM_OPTIONS: { key: string; label: string }[] = [
+    { key: 'kr_news', label: '韩国新闻' },
+    { key: 'kr_trends', label: '韩国热搜' },
+    { key: 'kr_ent', label: '韩国娱乐' },
+    { key: 'kr_sports', label: '韩国体育' },
+    { key: 'kr_wiki', label: '韩文维基热门' },
     { key: 'weibo', label: '微博' },
     { key: 'zhihu', label: '知乎' },
     { key: 'baidu', label: '百度' },
@@ -912,7 +919,7 @@ const Settings: React.FC = () => {
       setRtWeatherCity(realtimeConfig.weatherCity);
       setRtNewsEnabled(realtimeConfig.newsEnabled);
       setRtNewsApiKey(realtimeConfig.newsApiKey || '');
-      setRtNewsPlatforms(realtimeConfig.newsPlatforms || ['weibo', 'zhihu', 'baidu', 'bilibili', 'douyin']);
+      setRtNewsPlatforms(resolveHotNewsPlatforms(realtimeConfig.newsPlatforms));
       setRtNotionEnabled(realtimeConfig.notionEnabled);
       setRtNotionKey(realtimeConfig.notionApiKey);
       setRtNotionDbId(realtimeConfig.notionDatabaseId);
@@ -952,7 +959,7 @@ const Settings: React.FC = () => {
   const [rtNewsApiKey, setRtNewsApiKey] = useState(realtimeConfig.newsApiKey || '');
   const [rtBraveOpen, setRtBraveOpen] = useState(false);
   const [elevenAdvancedOpen, setElevenAdvancedOpen] = useState(false);
-  const [rtNewsPlatforms, setRtNewsPlatforms] = useState<string[]>(realtimeConfig.newsPlatforms || ['weibo', 'zhihu', 'baidu', 'bilibili', 'douyin']);
+  const [rtNewsPlatforms, setRtNewsPlatforms] = useState<string[]>(resolveHotNewsPlatforms(realtimeConfig.newsPlatforms));
   const [rtNotionEnabled, setRtNotionEnabled] = useState(realtimeConfig.notionEnabled);
   const [rtNotionKey, setRtNotionKey] = useState(realtimeConfig.notionApiKey);
   const [rtNotionDbId, setRtNotionDbId] = useState(realtimeConfig.notionDatabaseId);
@@ -3915,7 +3922,7 @@ const Settings: React.FC = () => {
                   </div>
                   {rtNewsEnabled && (
                       <div className="space-y-2">
-                          <p className="text-xs text-slate-400">默认主源：中文多平台热榜（免鉴权，聊天时角色会自动捕捉热点）。选择要关注的平台：</p>
+                          <p className="text-xs text-slate-400">默认是韩国的新闻和热搜（聊天时角色会自动捕捉热点），也可以加选中文热榜。选择要关注的来源：</p>
                           <div className="flex flex-wrap gap-1.5">
                               {HOTNEWS_PLATFORM_OPTIONS.map(p => {
                                   const active = rtNewsPlatforms.includes(p.key);

@@ -4,6 +4,7 @@ import BackButton from '../components/os/BackButton';
 import { ArrowClockwise, Newspaper, WarningCircle, ArrowSquareOut } from '@phosphor-icons/react';
 import { DB } from '../utils/db';
 import { RealtimeContextManager } from '../utils/realtimeContext';
+import { resolveHotNewsPlatforms } from '../utils/realtimeWorldCore';
 import { trackEvent } from '../utils/analytics';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import type { HotNewsSnapshot, HotNewsItem } from '../types';
@@ -40,9 +41,7 @@ const HotNewsApp: React.FC = () => {
         trackEvent('手动刷新热点日报');
         try {
             const { id, date, slot, label } = RealtimeContextManager.getHotNewsSlot();
-            const platforms = (realtimeConfig.newsPlatforms && realtimeConfig.newsPlatforms.length > 0)
-                ? realtimeConfig.newsPlatforms
-                : RealtimeContextManager.DEFAULT_HOTNEWS_PLATFORMS;
+            const platforms = resolveHotNewsPlatforms(realtimeConfig.newsPlatforms);
             const items = await RealtimeContextManager.fetchHotNews(platforms);
             if (items.length > 0) {
                 const fresh: HotNewsSnapshot = { id, date, slot, slotLabel: label, items, platforms, fetchedAt: Date.now() };

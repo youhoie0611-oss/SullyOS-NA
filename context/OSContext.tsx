@@ -312,7 +312,7 @@ const defaultRealtimeConfig: RealtimeConfig = {
   weatherCity: 'Beijing',
   newsEnabled: false,
   newsApiKey: '',
-  newsPlatforms: ['weibo', 'zhihu', 'baidu', 'bilibili', 'douyin'],
+  newsPlatforms: ['kr_news', 'kr_trends', 'kr_ent', 'kr_wiki'],
   notionEnabled: false,
   notionApiKey: '',
   notionDatabaseId: '',
