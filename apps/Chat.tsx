@@ -64,6 +64,8 @@ import LuckinHelpModal from '../components/luckin/LuckinHelpModal';
 import { PRESET_THEMES, DEFAULT_ARCHIVE_PROMPTS } from '../components/chat/ChatConstants';
 import { resolveChatTheme } from '../utils/groupChat/theme';
 import ChatHeader from '../components/chat/ChatHeaderShell';
+import { ShareFat } from '@phosphor-icons/react';
+import { decideRelay, relayCirclePerson, saveRelay } from '../utils/friendRelay';
 import {useChatTailProfileGesture} from '../hooks/useChatTailProfileGesture';
 import ChatCharacterProfile from '../components/chat/ChatCharacterProfile';
 import CharacterEntryTransition from '../components/chat/CharacterEntryTransition';
@@ -221,6 +223,28 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
         } catch { return 0; }
     }, []);
     const [messages, setMessages] = useState<Message[]>([]);
+    // 自用二改：让TA转达——这个角色是交际圈里升级来的朋友时，右上角让 TA 决定要不要把聊天告诉主角
+    const relayPerson = useMemo(() => (char ? relayCirclePerson(char.id) : undefined), [char?.id]);
+    const relayBusyRef = useRef(false);
+    const handleRelay = useCallback(async () => {
+        if (!char || !relayPerson || relayBusyRef.current) return;
+        const owner = characters.find(c => c.id === relayPerson.ownerCharId);
+        if (!owner) { addToast('找不到这位朋友对应的主角', 'error'); return; }
+        if (!apiConfig?.baseUrl || !apiConfig?.apiKey) { addToast('先在设置里填好 API', 'error'); return; }
+        relayBusyRef.current = true;
+        addToast(`${char.name}在想要不要告诉${owner.name}…`, 'info');
+        try {
+            const d = await decideRelay({ friend: char, owner, person: relayPerson, user: userProfile, history: messages, api: apiConfig });
+            if (d.relay) {
+                await saveRelay(owner, { id: `relay-${Date.now()}`, ownerCharId: owner.id, friendCharId: char.id, friendName: char.name, message: d.message, at: Date.now() });
+                addToast(`${char.name}决定告诉${owner.name}：「${d.message.slice(0, 40)}」`, 'success');
+            } else {
+                addToast(`${char.name}觉得这事不该说${d.reason ? `（${d.reason.slice(0, 30)}）` : ''}`, 'info');
+            }
+        } catch (e: any) {
+            addToast(`转达失败：${e?.message || e}`, 'error');
+        } finally { relayBusyRef.current = false; }
+    }, [char, relayPerson, characters, apiConfig, userProfile, messages, addToast]);
     // 即时对话：这一轮已经交给云端、还没等到回复。它跟 isTyping 不一样——生成不在这台
     // 设备上跑，所以要扛得住关页面重开（记录落在 localStorage，见 amsgInstantChat）。
     const [instantChatPending, setInstantChatPending] = useState(false);
@@ -4154,6 +4178,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
                 hideBuffs={osTheme.chatHideHeaderBuffs}
                 toneProbeKey={headerToneProbeKey}
                 acnh={acnh}
+                extraAction={relayPerson ? { label: '让TA转达', icon: <ShareFat className="w-[22px] h-[22px]" weight="regular" />, onClick: handleRelay } : undefined}
                 kakao={kakaoOn ? {
                     dark: kakaoDark,
                     unread: Object.entries(unreadMessages || {}).reduce((sum, [id, n]) => id === char.id ? sum : sum + (Number(n) || 0), 0),
