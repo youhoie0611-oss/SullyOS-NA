@@ -3,7 +3,7 @@ import type {FriendFeedState, FriendPost} from './friendFeed';
 import {friendAccountRef, followsFriendPost, knowsFriendAccount} from './friendFeedGraph';
 import {friendAccounts, type FriendFeedSettings} from './friendFeedSettings';
 import {circleFeedPrompt} from './socialCircle';
-import {lifeEventsFeedPrompt} from './lifeEvents';
+import {lifeEventsFeedPrompt} from './lifeEventsStore';
 
 export function weightedFriendPick<T>(entries:{value:T;weight:number}[],random=Math.random):T|undefined {
     const eligible=entries.filter(e=>Number.isFinite(e.weight)&&e.weight>0),total=eligible.reduce((n,e)=>n+e.weight,0);

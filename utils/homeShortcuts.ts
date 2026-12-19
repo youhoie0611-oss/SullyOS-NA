@@ -1,4 +1,4 @@
-import {DEV_ONLY_APP_IDS, INSTALLED_APPS, isAppInPackage} from '../constants';
+import {DEV_ONLY_APP_IDS, INSTALLED_APPS, MOD_HIDDEN_APP_IDS, isAppInPackage} from '../constants';
 import {AppID, type OSTheme} from '../types';
 
 type HomeShortcuts = NonNullable<OSTheme['homeShortcuts']>;
@@ -12,18 +12,18 @@ const slots = (prefix: string, ...ids: AppID[]): Record<string, AppID> =>
 const defaults: Record<ShortcutSkin, Record<string, AppID>> = {
   homely: slots('homely', AppID.Call, AppID.CheckPhone, AppID.Date),
   tamagotchi: {
-    'tamagotchi-world-vr': AppID.VRWorld,
+    'tamagotchi-world-vr': AppID.SocialCircle, // 自用二改：彼方已隐藏
     ...slots('tamagotchi', AppID.Call),
     ...slots('tamagotchi-dock', AppID.Date, AppID.Character, AppID.MemoryPalace, AppID.Settings),
   },
   mobilegame: {
-    ...slots('mobilegame-quick', AppID.Character, AppID.MemoryPalace, AppID.Call, AppID.Room),
-    ...slots('mobilegame-grid', AppID.CheckPhone, AppID.Date, AppID.VRWorld, AppID.Bank, AppID.Schedule, AppID.Settings),
+    ...slots('mobilegame-quick', AppID.Character, AppID.MemoryPalace, AppID.Call, AppID.SocialCircle),
+    ...slots('mobilegame-grid', AppID.CheckPhone, AppID.Date, AppID.FriendFeed, AppID.HotNews, AppID.Schedule, AppID.Settings),
     ...slots('mobilegame-dock', AppID.Chat, AppID.Character, AppID.Social, AppID.Appearance),
   },
   companion: {
     ...slots('companion-rail', AppID.Call, AppID.Character, AppID.Appearance),
-    ...slots('companion-dock', AppID.Chat, AppID.Schedule, AppID.VRWorld, AppID.Settings),
+    ...slots('companion-dock', AppID.Chat, AppID.Schedule, AppID.SocialCircle, AppID.Settings),
     ...slots('companion-otome-rail', AppID.Appearance, AppID.CheckPhone, AppID.Date, AppID.Call),
     ...slots('companion-otome-dock', AppID.Chat, AppID.Date, AppID.SpecialMoments),
     ...slots('companion-cat-rail', AppID.Appearance, AppID.Date, AppID.Call),
@@ -38,7 +38,7 @@ const defaults: Record<ShortcutSkin, Record<string, AppID>> = {
 };
 
 export const homeShortcutApps = INSTALLED_APPS.filter(app =>
-  app.id !== AppID.Launcher && !DEV_ONLY_APP_IDS.has(app.id) && isAppInPackage(app.id));
+  app.id !== AppID.Launcher && !DEV_ONLY_APP_IDS.has(app.id) && !MOD_HIDDEN_APP_IDS.has(app.id) && isAppInPackage(app.id));
 export const homeShortcutById = new Map(homeShortcutApps.map(app => [app.id, app]));
 
 export function isShortcutSkin(skin: OSTheme['skin']): skin is ShortcutSkin {

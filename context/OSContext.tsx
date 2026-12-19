@@ -40,7 +40,7 @@ import type { CustomAppLaunch, CustomAppPackage } from '../utils/customApps/type
 import { CUSTOM_APP_DATA_CHANGED_EVENT, type CustomAppDataChange } from '../utils/customApps/writes';
 import { mergeMountedWorldbooks } from '../utils/worldbook';
 import { loadSocialCircle } from '../utils/socialCircle';
-import { loadLifeEvents } from '../utils/lifeEvents';
+import { loadLifeEvents } from '../utils/lifeEventsStore';
 import { customAppPlaysSound, primeCustomAppAudio } from '../utils/customApps/hostAudio';
 import { getInstalledCustomAppsSnapshot, loadInstalledCustomApps } from '../utils/customApps/installed';
 import { customAppWidgetKeeper } from '../utils/customApps/widgets';
@@ -2490,7 +2490,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   // 用户正在 DateApp 里和这个角色见面 —— 角色之前排好的定时消息
                   // ([schedule_message] 指令) 这轮先压着不投递（不删不读），
                   // 等用户离开见面界面后，下一轮 5s 检查会自然送达。
-                  if (activeAppRef.current === AppID.Date && activeCharIdScheduleRef.current === char.id) continue;
+                  // 自用二改：AppID.Date 现在是「日常」（偷看角色生活），不是见面，不再压消息。
                   // 通话中（含挂起）同理：定时消息这轮先压着，离开通话后下一轮再送达。
                   if ((activeAppRef.current === AppID.Call && activeCharIdScheduleRef.current === char.id)
                       || suspendedCallRef.current?.charId === char.id) continue;
@@ -3272,7 +3272,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               // 见面挂起后的短时离开提醒走 utils/dateLeaveReminder.ts 的独立计时，不受这里拦截。
               isBusyWith: (charId) => suspendedCallRef.current?.charId === charId
                   || suspendedDateRef.current?.charId === charId
-                  || ((activeAppRef.current === AppID.Date || activeAppRef.current === AppID.Call)
+                  || (activeAppRef.current === AppID.Call
                       && activeCharIdScheduleRef.current === charId),
           });
       };

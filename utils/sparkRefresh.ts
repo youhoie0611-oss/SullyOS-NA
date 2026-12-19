@@ -16,7 +16,7 @@ import { trackEvent } from './analytics';
 import { DB } from './db';
 import { loadSparkRetention, pruneSparkPosts } from './sparkRetention';
 import { circleSparkPrompt, loadSocialCircle } from './socialCircle';
-import { lifeEventsFeedPrompt, loadLifeEvents } from './lifeEvents';
+import { lifeEventsFeedPrompt, loadLifeEvents } from './lifeEventsStore';
 
 export type SparkHandles = Record<string, SubAccount[]>;
 /** 谁触发的刷新：Spark App 自己，还是桌面组件。也是埋点「来源」属性的取值依据。 */

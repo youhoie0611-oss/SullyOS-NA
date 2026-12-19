@@ -10,6 +10,7 @@ import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { processImage } from '../utils/file';
 import { DB } from '../utils/db';
 import { toMountedWorldbook } from '../utils/worldbook';
+import { buildFriendLifelogBook } from '../utils/lifeEvents';
 import { CUSTOM_APP_DATA_CHANGED_EVENT, type CustomAppDataChange } from '../utils/customApps/writes';
 import {
     circleOf, circlePersonContent, circleWorldbook, circleWorldbookId, getSocialCircle, loadSocialCircle,
@@ -38,7 +39,7 @@ const Field: React.FC<{ label: string; value?: string; onChange: (v: string) => 
     );
 
 const SocialCircleApp: React.FC = () => {
-    const { closeApp, characters, activeCharacterId, userProfile, worldbooks, updateWorldbook, deleteWorldbooks, addCharacter, updateCharacter, addToast } = useOS();
+    const { closeApp, characters, activeCharacterId, userProfile, worldbooks, updateWorldbook, deleteWorldbooks, addCharacter, updateCharacter, addToast, addWorldbook } = useOS();
     const people = useSyncExternalStore(subscribeSocialCircle, getSocialCircle, getSocialCircle);
     const [ownerId, setOwnerId] = useState<string>(() => activeCharacterId && characters.some(c => c.id === activeCharacterId) ? activeCharacterId : characters[0]?.id || '');
     const [draft, setDraft] = useState<Draft | null>(null);
@@ -122,12 +123,15 @@ const SocialCircleApp: React.FC = () => {
                 constant: true, createdAt: Date.now(), updatedAt: Date.now(),
             }) };
             const description = circlePersonContent(p, owner.name, userProfile.name);
+            // 他和主角一起经历过的事（日常里碰到的那些），升级后私聊也记得
+            const sharedLife = await buildFriendLifelogBook(p, owner, created.id);
+            if (sharedLife) await addWorldbook(sharedLife);
             updateCharacter(created.id, {
                 name: p.name,
                 ...(p.avatar ? { avatar: p.avatar } : {}),
                 description,
                 systemPrompt: `你是${p.name}。${[p.personality && `性格：${p.personality}`, p.speakingStyle && `说话方式：${p.speakingStyle}`, p.background && `背景：${p.background}`, p.relationToUser && `你和${userProfile.name}的关系：${p.relationToUser}`].filter(Boolean).join('\n')}`,
-                mountedWorldbooks: [ownerSelf, ...ownerBooks],
+                mountedWorldbooks: [ownerSelf, ...ownerBooks, ...(sharedLife ? [toMountedWorldbook(sharedLife)] : [])],
             });
             await saveSocialCircle(getSocialCircle().map(x => x.id === p.id ? { ...x, promotedCharId: created.id, updatedAt: Date.now() } : x));
             setDraft(null);

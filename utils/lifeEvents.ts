@@ -17,42 +17,8 @@ import { appendFriendGroupLines } from './friendGroupChat';
 import type { UserProfile } from '../types';
 import { SOCIAL_CIRCLE_WORLDBOOK_GROUP, type CirclePerson } from './socialCircle';
 
-export const LIFE_EVENTS_ASSET_KEY = 'life_events_v1';
-const KEEP_EVENTS = 80;
-const WORLDBOOK_EVENTS = 8;
-
-export interface LifeEvent {
-    id: string;
-    ownerCharId: string;
-    /** 角色当地日期 YYYY-MM-DD */
-    date: string;
-    time: string;
-    activity: string;
-    place?: string;
-    participants: string[];
-    /** 一句话纪录，给聊天记忆、哔哔、Spark 用 */
-    summary: string;
-    createdAt: number;
-}
-
-// ── 存取 ──
-let cache: LifeEvent[] | null = null;
-export const loadLifeEvents = async (force = false): Promise<LifeEvent[]> => {
-    if (cache && !force) return cache;
-    try {
-        const raw = await DB.getAsset(LIFE_EVENTS_ASSET_KEY);
-        const data = raw ? JSON.parse(raw) : null;
-        cache = Array.isArray(data?.events) ? data.events : [];
-    } catch { cache = []; }
-    return cache!;
-};
-export const getLifeEventsSync = (): LifeEvent[] => cache || [];
-const saveLifeEvents = async (events: LifeEvent[]) => {
-    cache = events.slice(-KEEP_EVENTS);
-    await DB.saveAsset(LIFE_EVENTS_ASSET_KEY, JSON.stringify({ version: 1, events: cache }));
-};
-export const recentLifeEvents = (ownerCharId: string, n = WORLDBOOK_EVENTS): LifeEvent[] =>
-    getLifeEventsSync().filter(e => e.ownerCharId === ownerCharId).slice(-n);
+export { LIFE_EVENTS_ASSET_KEY, loadLifeEvents, getLifeEventsSync, recentLifeEvents, lifeEventsFeedPrompt, type LifeEvent } from './lifeEventsStore';
+import { loadLifeEvents, recentLifeEvents, saveLifeEvents, WORLDBOOK_EVENTS, type LifeEvent } from './lifeEventsStore';
 
 // ── 一次请求的输出格式 ──
 
@@ -121,6 +87,29 @@ export interface LifeEventDeps {
 }
 
 const lifelogWorldbookId = (charId: string) => `lifelog-${charId}`;
+const friendLifelogWorldbookId = (friendCharId: string, ownerCharId: string) => `lifelog-friend-${friendCharId}-${ownerCharId}`;
+
+/** 升级成正式角色的朋友：他亲身参与过的事，做成他自己的世界书。没有一起做过的事就返回 null。 */
+export async function buildFriendLifelogBook(friend: CirclePerson, owner: CharacterProfile, friendCharId: string): Promise<Worldbook | null> {
+    const events = (await loadLifeEvents()).filter(e => e.ownerCharId === owner.id && e.participants.includes(friend.name)).slice(-WORLDBOOK_EVENTS);
+    if (!events.length) return null;
+    const now = Date.now();
+    return {
+        id: friendLifelogWorldbookId(friendCharId, owner.id),
+        title: `和${owner.name}最近一起做过的事`,
+        content: `【${friend.name}和${owner.name}最近一起做过的事】这些是${friend.name}亲身经历的（自己当然记得，被问起能对上）：\n`
+            + events.map(e => `- ${e.date.slice(5)} ${e.time} ${e.summary || `${e.activity}（和${e.participants.join('、')}）`}`).join('\n'),
+        category: `交际圈 · ${friend.name}`, group: SOCIAL_CIRCLE_WORLDBOOK_GROUP, constant: true, createdAt: now, updatedAt: now,
+    };
+}
+
+async function syncFriendLifelog(friend: CirclePerson, owner: CharacterProfile, deps: LifeEventDeps): Promise<void> {
+    if (!friend.promotedCharId) return;
+    const book = await buildFriendLifelogBook(friend, owner, friend.promotedCharId);
+    if (!book) return;
+    if (deps.worldbooks.some(b => b.id === book.id)) await deps.updateWorldbook(book.id, { content: book.content });
+    else await deps.addWorldbookMounted(book, friend.promotedCharId);
+}
 
 export function lifelogContent(owner: CharacterProfile, events: LifeEvent[]): string {
     return `【${owner.name}最近的生活】这些是${owner.name}最近亲身经历的事（自己当然记得，被问起或聊到时能对上，不必主动一件件报告）：\n`
@@ -159,6 +148,11 @@ export async function applyLifeEvent(p: {
         group: SOCIAL_CIRCLE_WORLDBOOK_GROUP, constant: true, createdAt: now, updatedAt: now,
     }, owner.id);
 
+    // 升级成正式角色的朋友也记得这件事
+    for (const friend of people) {
+        try { await syncFriendLifelog(friend, owner, deps); } catch (e) { console.warn('[life] 朋友记忆同步失败', e); }
+    }
+
     // 查手机：一个朋友 → 联系人对话；多个朋友 → 朋友群
     if (sections.chat.length) {
         if (people.length === 1) {
@@ -191,7 +185,9 @@ export async function applyLifeEvent(p: {
         }
     }
 
-    // Spark：主角和朋友各一则
+    // Spark：主角和朋友各一则。发文时间跟着事情发生的时间走（事后一阵子），不是偷看的这一刻。
+    const happenedAt = Date.parse(`${p.date}T${/^\d{1,2}:\d{2}$/.test(p.time) ? p.time.padStart(5, '0') : '12:00'}:00`);
+    const postAt = Number.isFinite(happenedAt) ? Math.min(now, happenedAt + 75 * 60_000) : now;
     try {
         const { loadSparkIdentity } = await import('./sparkRefresh');
         const identity = await loadSparkIdentity(p.user);
@@ -199,13 +195,14 @@ export async function applyLifeEvent(p: {
         const base = { images: [], isCollected: false, isLiked: false, comments: [], tags: [] as string[] };
         if (sections.ownerPost) {
             const post: SocialPost = { ...base, id: `spark-life-${now}-a`, authorName: ownerHandle, authorAvatar: owner.avatar, title: p.activity,
-                content: sections.ownerPost, likes: 20 + Math.floor(Math.random() * 300), timestamp: now, authorType: 'character', authorCharId: owner.id };
+                content: sections.ownerPost, likes: 20 + Math.floor(Math.random() * 300), timestamp: postAt, authorType: 'character', authorCharId: owner.id };
             await DB.saveSocialPost(post);
         }
         if (sections.friendPost) {
             const friend = people.find(x => x.name === sections.friendPost!.speaker) || people[0];
             const post: SocialPost = { ...base, id: `spark-life-${now}-b`, authorName: friend.handle || friend.name, authorAvatar: friend.avatar || '', title: p.activity,
-                content: sections.friendPost.text, likes: 5 + Math.floor(Math.random() * 200), timestamp: now + 60_000, authorType: 'stranger' };
+                content: sections.friendPost.text, likes: 5 + Math.floor(Math.random() * 200), timestamp: Math.min(now, postAt + 9 * 60_000),
+                ...(friend.promotedCharId ? { authorType: 'character' as const, authorCharId: friend.promotedCharId } : { authorType: 'stranger' as const }) };
             await DB.saveSocialPost(post);
         }
     } catch (e) { console.warn('[life] Spark 发文失败', e); }
@@ -213,10 +210,3 @@ export async function applyLifeEvent(p: {
     return event;
 }
 
-/** 给哔哔、Spark 的提示词：主角最近发生的事。 */
-export function lifeEventsFeedPrompt(ownerCharId: string): string {
-    const recent = recentLifeEvents(ownerCharId, 5);
-    if (!recent.length) return '';
-    return '\n最近真实发生过的事（你和熟人可以在动态里聊到、晒照片、互相留言，细节要和这里一致，不要编出矛盾的版本）：'
-        + JSON.stringify(recent.map(e => ({ when: `${e.date} ${e.time}`, who: e.participants, what: e.summary || e.activity })));
-}
