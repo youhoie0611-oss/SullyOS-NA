@@ -57,6 +57,7 @@ import type { ChatTranslationStyle } from '../../utils/chatTranslationStyle';
 import FriendFeedShareCard from './FriendFeedShareCard';
 import ThinkingActionsMenu from './ThinkingActionsMenu';
 import { readThinkingTranslation, thinkingTranslationPairs, type ThinkingTranslation } from '../../utils/thinkingTranslation';
+import { formatKakaoTime } from '../../utils/kakaoChat';
 // 心象卡片的「破格」装饰：溢出卡片边框的风格化元素。
 // 必须渲染在卡片（overflow-hidden）的兄弟层、且父容器 relative + 不裁剪，才能真的探出边框。
 // 被 ThinkingChainBlock 与设置弹窗的 StylePreview 共用；compact 用于迷你预览缩小尺寸。
@@ -1222,6 +1223,9 @@ interface MessageItemProps {
     showTimestamp?: 'always' | 'hover' | 'never';
     timestampPosition?: OSTheme['chatTimestampPosition'];
     avatarPlacement?: OSTheme['chatAvatarPlacement'];
+    /** 自用二改：通讯软件样式（名字在气泡上方、时间贴在气泡旁、对方还没回时显示 1）。 */
+    kakao?: boolean;
+    kakaoUnread?: boolean;
     startsTimeSegment?: boolean;
     /** 当天（设备本地日期）第一条对话：气泡下方 / 头像下方两种时间位置在它上面画一条日期分隔，和群聊一致。 */
     startsDay?: boolean;
@@ -1304,6 +1308,8 @@ const MessageItem = React.memo(({
     showTimestamp = 'always',
     timestampPosition = 'below',
     avatarPlacement = 'beside',
+    kakao = false,
+    kakaoUnread = false,
     startsTimeSegment = false,
     startsDay = false,
     timestampNow,
@@ -1337,7 +1343,7 @@ const MessageItem = React.memo(({
     const avatarSizeClass = avatarSize === 'small' ? 'w-7 h-7' : avatarSize === 'large' ? 'w-12 h-12' : 'w-9 h-9';
     const avatarRadiusClass = avatarShape === 'square' ? 'rounded-sm' : avatarShape === 'rounded' ? 'rounded-xl' : 'rounded-full';
     const avatarSizePx = avatarSize === 'small' ? 28 : avatarSize === 'large' ? 48 : 36;
-    const shouldShowAvatar = avatarMode === 'every_message' || isLastInGroup;
+    const shouldShowAvatar = avatarMode === 'every_message' || (kakao ? isFirstInGroup : isLastInGroup);
     // 头像绝对定位在气泡底部尖角处，bottom 恒为 0。
     // 时间戳改用绝对定位浮层（见下方渲染处），不再占据行内高度，
     // 于是气泡列底恒等于气泡尖角——头像贴 bottom-0 就始终对齐：
@@ -1898,8 +1904,8 @@ const MessageItem = React.memo(({
                         } as React.CSSProperties}
                         {...interactionProps}
                     >
-                    {senderName && !isUser && isFirstInGroup && !senderNameAbovePsyche && (
-                        <span className="sully-chat-message-sender text-[10px] text-slate-400 ml-1 mb-1">{senderName}</span>
+                    {(senderName || (kakao && charName)) && !isUser && isFirstInGroup && !senderNameAbovePsyche && !(kakao && isModuleCard) && (
+                        <span className="sully-chat-message-sender text-[10px] text-slate-400 ml-1 mb-1">{senderName || charName}</span>
                     )}
                     {!centerModules && thinkingChainNode}
                     <div className={selectionMode ? 'pointer-events-none' : ''}>
@@ -1918,7 +1924,18 @@ const MessageItem = React.memo(({
                     {m.metadata?.outputLimitTruncated === true && !selectionMode && <OutputLimitNote hint={outputLimitTruncatedHint()} />}
                     {/* 自定义 App 写进私聊的消息，入口登记了 openButton 才画（docs/custom-apps.md「写入」）。界面按钮，不是正文；多选时让位。 */}
                     {!selectionMode && isCustomAppMessage(m) && m.metadata?.initiatedBy && <CustomAppChatOpenButton origin={m.metadata.initiatedBy} />}
-                    {(showSendProgress || showBelowTimestamp) && (
+                    {kakao && !isModuleCard && (showBelowTimestamp || (isUser && kakaoUnread)) && (
+                        <div className={`sully-chat-timestamp-slot kakao-side absolute bottom-0 ${isUser ? 'right-full mr-1.5 items-end' : 'left-full ml-1.5 items-start'} flex flex-col gap-0.5 pointer-events-none`}>
+                            {isUser && kakaoUnread && <span className="kakao-unread">1</span>}
+                            {showBelowTimestamp && <span className="kakao-time">{formatKakaoTime(m.timestamp)}</span>}
+                        </div>
+                    )}
+                    {kakao && !isModuleCard && showSendProgress && (
+                        <div className={`sully-chat-timestamp-slot absolute top-full ${isUser ? 'right-0' : 'left-0'} mt-0.5 px-1 flex items-center gap-1 text-[9px] text-slate-400/80 font-medium whitespace-nowrap pointer-events-none`}>
+                            <ChatSendProgress phase={sendPhase!} />
+                        </div>
+                    )}
+                    {(!kakao || isModuleCard) && (showSendProgress || showBelowTimestamp) && (
                         <div className={`sully-chat-timestamp-slot absolute top-full ${isUser ? 'right-0' : 'left-0'} mt-0.5 px-1 flex items-center gap-1 text-[9px] text-slate-400/80 font-medium whitespace-nowrap pointer-events-none`}>
                             {showSendProgress && <ChatSendProgress phase={sendPhase!} />}
                             {showBelowTimestamp && (
@@ -3794,6 +3811,8 @@ const MessageItem = React.memo(({
            prev.showTimestamp === next.showTimestamp &&
            prev.avatarPlacement === next.avatarPlacement &&
            prev.timestampPosition === next.timestampPosition &&
+           prev.kakao === next.kakao &&
+           prev.kakaoUnread === next.kakaoUnread &&
            prev.startsTimeSegment === next.startsTimeSegment &&
            prev.startsDay === next.startsDay &&
            prev.timestampNow?.getTime() === next.timestampNow?.getTime() &&

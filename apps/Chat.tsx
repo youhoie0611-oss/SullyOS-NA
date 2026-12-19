@@ -28,6 +28,7 @@ import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { isVisibleChatMessage } from '../utils/chatMessageVisibility';
 import { chatCharacterDisplayName } from '../utils/characterRemark';
+import { KAKAO_CHAT_ENABLED, applyKakaoChatTheme, kakaoBubbleTheme, kakaoChatCss, prefersKakaoDark } from '../utils/kakaoChat';
 import { useChatViewportAnchor } from '../utils/useChatViewportAnchor';
 import { AppID, Message, MessageType, MemoryFragment, Emoji, EmojiCategory, DailySchedule, ScheduleSlot } from '../types';
 import { processImageToBlob } from '../utils/file';
@@ -205,7 +206,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const savedCharacter = characters.find(c=>c.id===activeCharacterId) || characters[0];
     const char = useMemo(()=>liveTrial && savedCharacter ? {...savedCharacter,...liveTrial.patch} : savedCharacter,[savedCharacter,liveTrial]);
     const sendProgress = useSyncExternalStore(subscribeChatSendProgress, () => getChatSendProgress(activeCharacterId), () => null);
-    const osTheme = useMemo(()=>homePhone?homePhoneAppearance(baseOsTheme):resolveDecorationTheme(baseOsTheme,char),[baseOsTheme,char,!!homePhone]);
+    // 自用二改：聊天固定成通讯软件样式（utils/kakaoChat.ts），桌面小手机里的聊天不受影响。
+    const kakaoOn = KAKAO_CHAT_ENABLED && !homePhone;
+    const kakaoDark = useMemo(() => prefersKakaoDark(baseOsTheme), [baseOsTheme?.darkMode]);
+    const osTheme = useMemo(()=>homePhone?homePhoneAppearance(baseOsTheme):kakaoOn?applyKakaoChatTheme(resolveDecorationTheme(baseOsTheme,char)):resolveDecorationTheme(baseOsTheme,char),[baseOsTheme,char,!!homePhone,kakaoOn]);
     const localDateKey = useLocalDateKey();
 
     // 记忆宫殿高水位（用于清空聊天时的安全检查）
@@ -476,8 +480,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const currentThemeId = char?.bubbleStyle || osTheme.chatDefaultBubbleStyle || 'default';
     // 解析逻辑抽到 utils/groupChat/theme.ts（群聊共用），行为不变
     const activeTheme = useMemo(
-        () => homePhone?HOME_PHONE_BUBBLES:liveTrial?.bubble ?? resolveChatTheme(currentThemeId, customThemes, PRESET_THEMES),
-        [currentThemeId, customThemes,!!homePhone,liveTrial?.bubble],
+        () => homePhone?HOME_PHONE_BUBBLES:kakaoOn?kakaoBubbleTheme(kakaoDark):liveTrial?.bubble ?? resolveChatTheme(currentThemeId, customThemes, PRESET_THEMES),
+        [currentThemeId, customThemes,!!homePhone,liveTrial?.bubble,kakaoOn,kakaoDark],
     );
     const draftKey = `chat_draft_${activeCharacterId}`;
     useEffect(() => {
@@ -3790,6 +3794,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     }, [displayMessages, streamingBubbles, streamingThinking, streamingHandoverIds, selectionMode]);
 
     const segmentByDay = osTheme.chatTimestampPosition === 'below_avatar';
+    // 通讯软件样式：对方最后一次回话之后、自己发的消息旁边显示「1」（还没读）。
+    const kakaoUnreadFrom = useMemo(() => {
+        let lastAi = -1;
+        for (let i = renderedMessages.length - 1; i >= 0; i--) { if (renderedMessages[i].role === 'assistant') { lastAi = i; break; } }
+        return lastAi + 1;
+    }, [renderedMessages]);
     const timeSegmentStarts = useMemo(() => computeTimeSegmentStarts(renderedMessages, segmentByDay), [renderedMessages, segmentByDay]);
     // 每天第一条对话上方的日期分隔，照群聊默认显示（时间在顶部时由时间条自带日期，不另画）。
     const dayStarts = useMemo(() => computeTimeSegmentStarts(renderedMessages, true), [renderedMessages]);
@@ -3911,7 +3921,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const resolvedChatBackground = useBlobRefUrl(homePhone?undefined:char?.chatBackground ?? osTheme.chatBackground);
     // Empty spaces are valid. Keep every hook above the empty return so adding or
     // deleting the last character does not change React's hook order.
-    const mergedFineTune = useMemo(() => mergeChatFineTune(osTheme, homePhone?undefined:char?.chatFineTune), [osTheme, char?.chatFineTune,!!homePhone]);
+    const mergedFineTune = useMemo(() => mergeChatFineTune(osTheme, homePhone||kakaoOn?undefined:char?.chatFineTune), [osTheme, char?.chatFineTune,!!homePhone,kakaoOn]);
     const chatFineTuneCss = useMemo(() => buildChatFineTuneCss({ ...mergedFineTune, chatShowTimestamp: osTheme.chatShowTimestamp }), [mergedFineTune, osTheme.chatShowTimestamp]);
     // 顶栏颜色的全部来源变了才换新令牌，ChatHeader 借它重新实测状态栏字色
     const headerToneProbeKey = useMemo(() => ({}), [osTheme, char?.chromeCustomCss, activeTheme.customCss, chatFineTuneCss, resolvedChatBackground]);
@@ -3994,8 +4004,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     return (
         <div className={`h-full w-full relative overflow-hidden ${homePhone ? '' : 'text-slate-900'}`}>
             <ChatRuntimeStyle />
+            {kakaoOn && <style>{kakaoChatCss(kakaoDark)}</style>}
             <div
-                className={`sully-chat-root ${finalRootClass}`}
+                className={`sully-chat-root ${finalRootClass}${kakaoOn ? ' kakao-chat' : ''}`}
                 style={finalRootStyle}
             >
              {/* 通常先应用布局，再叠加白框。手动点选的头像位置和显隐在专用 CSS 层中生效。 */}
@@ -4140,6 +4151,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 hideBuffs={osTheme.chatHideHeaderBuffs}
                 toneProbeKey={headerToneProbeKey}
                 acnh={acnh}
+                kakao={kakaoOn ? {
+                    dark: kakaoDark,
+                    unread: Object.entries(unreadMessages || {}).reduce((sum, [id, n]) => id === char.id ? sum : sum + (Number(n) || 0), 0),
+                    onSearch: () => setModalType('history-manager'),
+                    onCall: () => openApp(AppID.Call),
+                    onMenu: () => setModalType('chat-settings'),
+                } : undefined}
              />}
 
             <StreamingVoiceBar state={streamingVoice.state} onStop={stopStreamingVoice} />
@@ -4217,7 +4235,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                             activeTheme={activeTheme}
                             charAvatar={char.avatar}
                             onOpenCharacterProfile={openCharacterProfile}
-                            charName={char.name}
+                            charName={kakaoOn ? chatCharacterDisplayName(char) : char.name}
+                            kakao={kakaoOn}
+                            kakaoUnread={kakaoOn && m.role === 'user' && i >= kakaoUnreadFrom}
                             userAvatar={userProfile.perCharAvatars?.[char.id] || userProfile.avatar}
                             isLatestMessage={!nextMessage}
                             onMediaLoad={handleMessageMediaLoad}
@@ -4311,7 +4331,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                     activeTheme={activeTheme}
                                     charAvatar={char.avatar}
                                     onOpenCharacterProfile={openCharacterProfile}
-                                    charName={char.name}
+                                    charName={kakaoOn ? chatCharacterDisplayName(char) : char.name}
+                                    kakao={kakaoOn}
                                     userAvatar={userProfile.perCharAvatars?.[char.id] || userProfile.avatar}
                                     onLongPress={() => {}}
                                     onReply={() => {}}
@@ -4483,6 +4504,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     htmlModeEnabled={!!(char as any).htmlModeEnabled}
                     showThinkingChain={!!(char as any).showThinkingChain}
                     inputStyle={osTheme.chatInputStyle}
+                    placeholderText={kakaoOn ? '输入讯息' : undefined}
                     sendButtonStyle={osTheme.chatSendButtonStyle}
                     chromeStyle={osTheme.chatChromeStyle}
                     acnh={acnh}

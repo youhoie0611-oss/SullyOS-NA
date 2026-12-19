@@ -13,6 +13,7 @@ import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { Message, GroupProfile, GroupNpc, ScheduleSlot, CharacterProfile, MessageType, ChatTheme, EmojiCategory, Emoji, DailySchedule } from '../types';
 import MessageItem, { ThinkingChainBlock } from '../components/chat/MessageItem';
+import { KAKAO_CHAT_ENABLED, applyKakaoChatTheme, kakaoBubbleTheme, kakaoChatCss, prefersKakaoDark } from '../utils/kakaoChat';
 import { renderGroupMessageBody } from '../components/chat/GroupMessageBody';
 import GroupTopicDate from '../components/chat/GroupTopicDate';
 import GroupMiniGames from '../components/chat/GroupMiniGames';
@@ -196,7 +197,12 @@ const samePreviewContent = (a: GroupStreamPreview | null, b: Pick<GroupStreamPre
 
 const GroupChat: React.FC = () => {
     const playChatNotificationSound = useChatNotificationSound();
-    const { closeApp, groups, createGroup, updateGroup, deleteGroup, characters, updateCharacter, apiConfig, memoryPalaceConfig, addToast, userProfile, characterGroups, theme: osTheme, updateTheme, customThemes, realtimeConfig } = useOS();
+    const { closeApp, groups, createGroup, updateGroup, deleteGroup, characters, updateCharacter, apiConfig, memoryPalaceConfig, addToast, userProfile, characterGroups, theme: rawOsTheme, updateTheme, customThemes, realtimeConfig } = useOS();
+    // 自用二改：群聊也固定成通讯软件样式（utils/kakaoChat.ts）。
+    const kakaoOn = KAKAO_CHAT_ENABLED;
+    const kakaoDark = useMemo(() => prefersKakaoDark(rawOsTheme), [rawOsTheme?.darkMode]);
+    const osTheme = useMemo(() => kakaoOn ? applyKakaoChatTheme(rawOsTheme) : rawOsTheme, [rawOsTheme, kakaoOn]);
+    const kakaoBubbles = useMemo(() => kakaoBubbleTheme(kakaoDark), [kakaoDark]);
     const reducedBlur = useReducedBlur();
     const [view, setView] = useState<'list' | 'chat'>('list');
     const [activeGroup, setActiveGroup] = useState<GroupProfile | null>(null);
@@ -2124,7 +2130,8 @@ const GroupChat: React.FC = () => {
     return (
         <div className="h-full w-full relative overflow-hidden text-slate-900">
             <ChatRuntimeStyle />
-            <div className={`sully-chat-root ${finalGroupRootClass}`} style={finalGroupRootStyle}>
+            {kakaoOn && <style>{kakaoChatCss(kakaoDark)}</style>}
+            <div className={`sully-chat-root ${finalGroupRootClass}${kakaoOn ? ' kakao-chat' : ''}`} style={finalGroupRootStyle}>
             {/* 外观 App 的全局聊天细节与私聊共用同一份生成 CSS。 */}
             {groupFineTuneCss && <style>{groupFineTuneCss}</style>}
             {/* 白框自定义 CSS：全局默认在前、群专属在后（后者叠加覆盖）。作用于 .sully-chat-* 各零件。 */}
@@ -2212,6 +2219,7 @@ const GroupChat: React.FC = () => {
                 chromeStyle={osTheme.chatChromeStyle}
                 acnh={acnh}
                 toneProbeKey={headerToneProbeKey}
+                kakao={kakaoOn ? { dark: kakaoDark, unread: 0, onMenu: openGroupSettings } : undefined}
             />
 
             {/* Messages Area */}
@@ -2257,7 +2265,7 @@ const GroupChat: React.FC = () => {
                         <MessageItem
                             key={m.id || i}
                             msg={m}
-                            activeTheme={isUser ? userBubbleTheme : (memberTheme || PRESET_THEME_GROUP)}
+                            activeTheme={kakaoOn ? kakaoBubbles : isUser ? userBubbleTheme : (memberTheme || PRESET_THEME_GROUP)}
                             charAvatar={char?.avatar || npcAvatarSrcs.get(m.charId) || ''}
                             charName={memberName}
                             senderName={memberName}
@@ -2279,6 +2287,7 @@ const GroupChat: React.FC = () => {
                             avatarSize={osTheme.chatAvatarSize}
                             avatarMode={osTheme.chatAvatarMode}
                             bubbleVariant={osTheme.chatBubbleStyle}
+                            kakao={kakaoOn}
                             messageSpacing={osTheme.chatMessageSpacing}
                             showTimestamp={osTheme.chatShowTimestamp}
                             timestampPosition={osTheme.chatTimestampPosition}
@@ -2320,7 +2329,7 @@ const GroupChat: React.FC = () => {
                         <div key={`group-stream-preview-${i}`} data-stream-preview={i}>
                             <MessageItem
                                 msg={{ id: -(i + 1), charId: bubble.charId, role: 'assistant', type: 'text', content: bubble.text, timestamp: Date.now() }}
-                                activeTheme={memberBubbleThemes.get(bubble.charId) || PRESET_THEME_GROUP}
+                                activeTheme={kakaoOn ? kakaoBubbles : memberBubbleThemes.get(bubble.charId) || PRESET_THEME_GROUP}
                                 charAvatar={member?.avatar || npcAvatarSrcs.get(bubble.charId) || ''}
                                 charName={memberName}
                                 senderName={memberName}
@@ -2337,6 +2346,7 @@ const GroupChat: React.FC = () => {
                                 avatarSize={osTheme.chatAvatarSize}
                                 avatarMode={osTheme.chatAvatarMode}
                                 bubbleVariant={osTheme.chatBubbleStyle}
+                                kakao={kakaoOn}
                                 messageSpacing={osTheme.chatMessageSpacing}
                                 showTimestamp={osTheme.chatShowTimestamp}
                                 timestampPosition={osTheme.chatTimestampPosition}

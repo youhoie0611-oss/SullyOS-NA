@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CaretLeft, Lightning, PencilSimple, Stop } from '@phosphor-icons/react';
+import { CaretLeft, Lightning, List, MagnifyingGlass, PencilSimple, Phone, Stop } from '@phosphor-icons/react';
 import { CharacterBuff, CharacterProfile } from '../../types';
 import TokenImg from '../os/TokenImg';
 import { chatCharacterDisplayName } from '../../utils/characterRemark';
@@ -54,6 +54,8 @@ interface ChatHeaderShellProps {
     chromeStyle?: 'soft' | 'flat' | 'floating' | 'pixel';
     /** 动森彩蛋模式：头部换成木质草绿栏。 */
     acnh?: boolean;
+    /** 自用二改：通讯软件样式顶栏（返回键带未读数、右侧搜索 / 通话 / 菜单）。 */
+    kakao?: { dark: boolean; unread: number; onSearch?: () => void; onCall?: () => void; onMenu: () => void };
     /** 装扮、白框、主题等会改顶栏颜色的输入变了就换一个新值；传了才实测顶栏深浅定状态栏字色（预览小样不传）。 */
     toneProbeKey?: unknown;
 }
@@ -102,6 +104,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
     chromeStyle = 'soft',
     acnh = false,
     toneProbeKey,
+    kakao,
 }) => {
     const buffs: CharacterBuff[] = hideBuffs ? [] : (activeCharacter.activeBuffs || []);
     const [openBuff, setOpenBuff] = useState<CharacterBuff | null>(null);
@@ -420,6 +423,35 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
             </div>
         </>
     );
+
+    if (kakao && !selectionMode) {
+        const ink = kakao.dark ? 'text-[#f2f2f2]' : 'text-[#1a1a1a]';
+        const iconBtn = `p-1.5 rounded-full active:bg-black/10 ${ink}`;
+        return (
+            <div className="shrink-0 z-30 sticky top-0">
+                <div className="sully-chat-header kakao-header flex items-center gap-1 px-2 pb-2" ref={headerRef} data-statusbar-tone={kakao.dark ? 'light' : undefined} style={{ paddingTop: 'calc(var(--chrome-top) + 6px)' }}>
+                    <button onClick={onClose} className={`sully-chat-back flex items-center gap-0.5 pl-1 pr-2 py-1 rounded-full active:bg-black/10 ${ink}`} aria-label="返回">
+                        <CaretLeft className="w-6 h-6" weight="regular" />
+                        {kakao.unread > 0 && <span className="text-[17px] leading-none">{kakao.unread > 999 ? '999+' : kakao.unread}</span>}
+                    </button>
+                    <div onClick={onShowCharsPanel} className="sully-chat-identity flex-1 min-w-0 flex items-center gap-2 cursor-pointer">
+                        <TokenImg value={activeCharacter.avatar} className="sully-chat-avatar w-8 h-8 object-cover rounded-[12px]" alt="avatar" />
+                        <div className={`sully-chat-name min-w-0 truncate text-[17px] font-semibold ${ink}`}>{nameNode}</div>
+                        {(isEmotionEvaluating || isMemoryPalaceProcessing) && <span className={`shrink-0 w-1.5 h-1.5 rounded-full animate-pulse ${kakao.dark ? 'bg-white/60' : 'bg-black/40'}`} title={memoryPalaceStatusText || '整理中'} />}
+                    </div>
+                    {extraAction && (
+                        <button onClick={extraAction.onClick} className={iconBtn} title={extraAction.label} aria-label={extraAction.label}>{extraAction.icon}</button>
+                    )}
+                    {!hideTrigger && <button data-guide="generate" data-icon={triggerIcon} onClick={onTriggerAI} className={`sully-chat-trigger ${iconBtn}`} title={triggerIcon === 'stop' ? '停止生成' : '让对方回复'}>
+                        {triggerIcon === 'stop' ? <Stop className="w-[22px] h-[22px]" weight="fill" /> : <Lightning className="w-[22px] h-[22px]" weight="regular" />}
+                    </button>}
+                    {kakao.onSearch && <button onClick={kakao.onSearch} className={iconBtn} aria-label="搜索聊天记录"><MagnifyingGlass className="w-[23px] h-[23px]" weight="regular" /></button>}
+                    {kakao.onCall && <button onClick={kakao.onCall} className={iconBtn} aria-label="通话"><Phone className="w-[23px] h-[23px]" weight="regular" /></button>}
+                    <button onClick={kakao.onMenu} className={iconBtn} aria-label="聊天设置"><List className="w-[23px] h-[23px]" weight="regular" /></button>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="shrink-0 z-30 sticky top-0">
