@@ -14,7 +14,7 @@ export default function TransferAmountInput({ value, onChange, label = '金额',
         <label className="block">
             <span className="mb-1.5 block text-xs font-bold text-slate-500">{label}</span>
             <span className="flex items-center gap-2 rounded-2xl bg-slate-100 px-5 py-3.5">
-                <span className="text-lg font-bold text-slate-400">¥</span>
+                <span className="text-lg font-bold text-slate-400">₩</span>
                 <input
                     type="text"
                     inputMode="decimal"

@@ -741,7 +741,7 @@ const TransferCard: React.FC<{
                         {actor}{accepted ? '已收款' : '退回了转账'}
                     </div>
                     {amount !== undefined && (
-                        <div className="sully-chat-transfer-amount text-[10px] text-slate-400">¥ {amount}</div>
+                        <div className="sully-chat-transfer-amount text-[10px] text-slate-400">₩ {amount}</div>
                     )}
                 </div>
             </div>
@@ -775,7 +775,7 @@ const TransferCard: React.FC<{
                         <div className="sully-chat-transfer-icon p-2 bg-white/20 rounded-full"><SullyPayMark className="w-5 h-5" /></div>
                         <span className="sully-chat-transfer-brand font-medium text-white/90">Sully Pay</span>
                     </div>
-                    <div className="sully-chat-transfer-amount text-2xl font-bold tracking-tight mb-1">¥ {amount}</div>
+                    <div className="sully-chat-transfer-amount text-2xl font-bold tracking-tight mb-1">₩ {amount}</div>
                     {note ? (
                         <div className="sully-chat-transfer-note text-[11px] text-white/80 truncate mb-0.5">{note}</div>
                     ) : null}
@@ -803,7 +803,7 @@ const TransferCard: React.FC<{
                                 <span className="text-sm font-medium text-white/90">Sully Pay 转账</span>
                             </div>
                             <div className="text-[11px] text-white/70 mb-1">{isUser ? `你向${charName}转账` : `${charName}向你转账`}</div>
-                            <div className="sully-chat-transfer-detail-amount text-4xl font-bold tracking-tight">¥ {amount}</div>
+                            <div className="sully-chat-transfer-detail-amount text-4xl font-bold tracking-tight">₩ {amount}</div>
                         </div>
 
                         {/* 详情区 */}

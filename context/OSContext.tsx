@@ -4085,7 +4085,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const { backgroundApi, readModCost } = await import('../utils/modCost');
       const cost = readModCost();
       const bgApi = backgroundApi(apiConfig, apiPresets);
-      const deps = { apiConfig: bgApi, userProfile, groups, realtimeConfig, updateCharacter };
+      // 传给你的讯息还是用聊天那组 API（人设、语气一致）；只有补纪录这类后台工作用便宜的
+      const deps = { apiConfig, userProfile, groups, realtimeConfig, updateCharacter };
       const lifeDeps = { worldbooks, updateWorldbook, updateCharacter, addWorldbookMounted: async (book: Worldbook, ownerId: string) => upsertModWorldbook(book, ownerId) };
       for (const char of ordered) {
           if (!isScheduleFeatureOn(char)) continue;
@@ -4102,6 +4103,28 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           } catch (e) { console.warn('[生活循环]', char.name, e); }
       }
   };
+  // 自用二改：外卖 App 自动装好；订单扣钱、送达时间一到让主角在云端传讯息（见 utils/deliveryBridge.ts）
+  const deliveryRef = useRef<() => Promise<void>>(async () => {});
+  deliveryRef.current = async () => {
+      if (!isDataLoaded) return;
+      const { syncDeliveries } = await import('../utils/deliveryBridge');
+      const { backgroundApi } = await import('../utils/modCost');
+      void backgroundApi;
+      await syncDeliveries({ characters, apiConfig, userProfile, groups, realtimeConfig, updateCharacter });
+  };
+  useEffect(() => {
+      if (!isDataLoaded) return;
+      void import('../utils/modBuiltinApps').then(m => m.ensureBuiltinApps()).catch(() => {});
+      void import('../utils/modWallet').then(m => m.loadWallet());
+      let busy = false;
+      const run = () => { if (busy) return; busy = true; void deliveryRef.current().catch(e => console.warn('[外卖]', e)).finally(() => { busy = false; }); };
+      const timer = window.setInterval(() => { if (document.visibilityState === 'visible') run(); }, 30_000);
+      const onVis = () => run(); // 切走的那一刻也跑一次，下完单马上关掉也接得住
+      document.addEventListener('visibilitychange', onVis);
+      window.addEventListener('pagehide', onVis);
+      return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', onVis); };
+  }, [isDataLoaded]);
+
   useEffect(() => {
       if (!isDataLoaded) return;
       let running = false;
@@ -6017,6 +6040,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           void loadCharStates(true);
           void loadPreferences(true);
           void loadAffinity(true);
+          void import('../utils/modWallet').then(m => m.loadWallet(true));
           const refreshedMounts = await DB.repairMountedWorldbookSwitches(restoredChars, books);
           const chars = restoredChars.map(char => refreshedMounts.get(char.id) ?? char);
           const novelList = await DB.getAllNovels();

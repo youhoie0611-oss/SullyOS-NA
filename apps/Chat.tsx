@@ -1975,12 +1975,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
             const byUser = fromUser !== false;
             const now = Date.now();
             const wake = wakeAttemptRef.current;
-            const forced = byUser && wake?.charId === char.id && now - wake.at < 10_000;
+            const lastUserId = [...messages].reverse().find(m => m.role === 'user')?.id;
+            // 叫醒要连按两次「生成」，中间没再传新讯息；连传两则讯息不算叫醒
+            const forced = byUser && wake?.charId === char.id && now - wake.at < 10_000 && wake.lastUserId === lastUserId;
             if (!forced) {
                 const av = availabilityOf(char, scheduleData, now);
                 if (av.state !== 'free') {
                     if (byUser || !getPendingReply(char.id)) setPendingReply(av, char.id, now);
-                    if (byUser) { wakeAttemptRef.current = { charId: char.id, at: now }; addToast(availabilityToast(chatCharacterDisplayName(char), av), 'info'); }
+                    if (byUser) { wakeAttemptRef.current = { charId: char.id, at: now, lastUserId }; addToast(availabilityToast(chatCharacterDisplayName(char), av), 'info'); }
                     setReadTick(n => n + 1);
                     return;
                 }
@@ -1990,7 +1992,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
         }
         triggerAI(messages);
     };
-    const wakeAttemptRef = useRef<{ charId: string; at: number } | null>(null);
+    const wakeAttemptRef = useRef<{ charId: string; at: number; lastUserId?: number } | null>(null);
     const [readTick, setReadTick] = useState(0);
     const [kakaoSearchOpen, setKakaoSearchOpen] = useState(false);
     useEffect(() => setKakaoSearchOpen(false), [char?.id]);
@@ -4806,7 +4808,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
                 newEmojiName={newEmojiName} setNewEmojiName={setNewEmojiName} onRenameEmoji={handleRenameEmoji}
                 selectedCategory={selectedCategory}
 
-                onTransfer={() => { if(parseFloat(transferAmt) > 0) handleSendText(`[转账]`, 'transfer', { amount: transferAmt, note: transferNote.trim() || undefined, status: 'pending' }); setTransferNote(''); setModalType('none'); }}
+                onTransfer={() => { if(parseFloat(transferAmt) > 0) { handleSendText(`[转账]`, 'transfer', { amount: transferAmt, note: transferNote.trim() || undefined, status: 'pending' }); void import('../utils/modWallet').then(w => w.walletRecord(-Math.round(parseFloat(transferAmt)), `转账给${char ? chatCharacterDisplayName(char) : ''}`)); } setTransferNote(''); setModalType('none'); }}
                 onSaveSettings={saveSettings}
                 onOpenHistoryCleanup={() => { setModalType('none'); setShowHistoryCleanup(true); }} onArchive={handleFullArchive}
                 onCreatePrompt={createNewPrompt} onEditPrompt={editSelectedPrompt} onSavePrompt={handleSavePrompt} onDeletePrompt={handleDeletePrompt}

@@ -13,9 +13,11 @@ import { getLifeEventsSync, loadLifeEvents } from '../utils/lifeEventsStore';
 import { promoteCirclePerson } from '../utils/circlePromote';
 import { KAKAO_COLORS, prefersKakaoDark } from '../utils/kakaoChat';
 import { clearChatListEntry, wantsChatListEntry } from '../utils/messengerEntry';
+import { formatWon, getWalletSync, loadWallet, subscribeWallet, walletRecord } from '../utils/modWallet';
+import { Wallet as WalletIcon } from '@phosphor-icons/react';
 
 type Tab = 'friends' | 'chats' | 'calls' | 'more';
-type Sub = null | 'add' | 'strangers';
+type Sub = null | 'add' | 'strangers' | 'wallet';
 
 const previewOf = (m?: Message): string => {
     if (!m) return '';
@@ -125,6 +127,8 @@ export const MessengerHome: React.FC<{ onOpenChat: (charId: string) => void }> =
         </div>
     );
 
+    if (sub === 'wallet') return <WalletPage c={c} onBack={() => setSub(null)} />;
+
     if (sub === 'add' || sub === 'strangers') {
         const list = sub === 'strangers' ? met : addable;
         return (
@@ -197,6 +201,7 @@ export const MessengerHome: React.FC<{ onOpenChat: (charId: string) => void }> =
                         { label: 'TA的日常', icon: <SunHorizon className="w-7 h-7" />, go: () => openApp(AppID.Date) },
                         { label: '添加好友', icon: <UserPlus className="w-7 h-7" />, go: () => setSub('add') },
                         { label: '我的档案', icon: <User className="w-7 h-7" />, go: () => openApp(AppID.User) },
+                        { label: '钱包', icon: <WalletIcon className="w-7 h-7" />, go: () => setSub('wallet') },
                     ].map(x => <button key={x.label} onClick={x.go} className="flex flex-col items-center gap-2 active:opacity-60"><div className="w-14 h-14 rounded-2xl grid place-items-center" style={{ background: c.card }}>{x.icon}</div><span className="text-[13px]">{x.label}</span></button>)}
                 </div>}
             </div>
@@ -205,6 +210,38 @@ export const MessengerHome: React.FC<{ onOpenChat: (charId: string) => void }> =
                     <button key={key} onClick={() => { setTab(key); setQuery(null); }} className="flex flex-col items-center gap-0.5 py-2" style={{ color: tab === key ? c.ink : c.sub }}>
                         <span className="relative"><Icon className="w-6 h-6" weight={tab === key ? 'fill' : 'regular'} />{key === 'chats' && totalUnread > 0 && <span className="absolute -top-1 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#fa5a3c] text-white text-[10px] font-bold grid place-items-center">{totalUnread > 99 ? '99+' : totalUnread}</span>}</span><span className="text-[11px]">{label}</span>
                     </button>
+                ))}
+            </div>
+        </div>
+    );
+};
+
+/** 自用二改：钱包（韩元）—— 外卖、转账都从这里扣。 */
+const WalletPage: React.FC<{ c: { bg: string; card: string; ink: string; sub: string; line: string }; onBack: () => void }> = ({ c, onBack }) => {
+    const w = useSyncExternalStore(subscribeWallet, getWalletSync, getWalletSync);
+    useEffect(() => { void loadWallet(); }, []);
+    const [custom, setCustom] = useState('');
+    const topUp = (n: number) => { if (n > 0) void walletRecord(n, '储值'); };
+    return (
+        <div className="h-full w-full flex flex-col" style={{ background: c.bg, color: c.ink }}>
+            <div className="shrink-0 flex items-center gap-2 px-3 pb-2" style={{ paddingTop: 'calc(var(--chrome-top) + 6px)' }}>
+                <button onClick={onBack} className="p-1.5 -ml-1 rounded-full active:bg-black/10" aria-label="返回"><CaretLeft className="w-6 h-6" /></button>
+                <div className="flex-1 text-center text-[18px] font-bold pr-8">钱包</div>
+            </div>
+            <div className="flex-1 overflow-y-auto pb-8">
+                <div className="mx-4 mt-2 rounded-3xl p-5" style={{ background: KAKAO_COLORS.yellow, color: KAKAO_COLORS.yellowText }}>
+                    <div className="text-[13px] opacity-70">余额</div>
+                    <div className="text-[32px] font-bold mt-1">{w ? formatWon(w.balance) : '…'}</div>
+                    <div className="flex gap-2 mt-4">{[10000, 50000, 100000].map(n => <button key={n} onClick={() => topUp(n)} className="flex-1 rounded-full py-2 text-[13px] font-semibold bg-black/10 active:bg-black/20">+{(n / 10000)}万</button>)}</div>
+                    <div className="flex gap-2 mt-2"><input value={custom} onChange={e => setCustom(e.target.value.replace(/[^\d]/g, ''))} inputMode="numeric" placeholder="自订金额" className="flex-1 min-w-0 rounded-full px-3 py-2 text-[13px] bg-white/70 outline-none" />
+                        <button onClick={() => { topUp(Number(custom)); setCustom(''); }} className="rounded-full px-4 py-2 text-[13px] font-semibold bg-black text-white">储值</button></div>
+                </div>
+                <div className="px-4 pt-5 pb-1 text-[13px]" style={{ color: c.sub }}>明细</div>
+                {(w?.entries || []).slice().reverse().slice(0, 100).map(e => (
+                    <div key={e.id} className="flex items-center gap-3 px-4 py-2.5" style={{ borderBottom: `1px solid ${c.line}` }}>
+                        <div className="flex-1 min-w-0"><div className="text-[15px] truncate">{e.label}</div><div className="text-[12px]" style={{ color: c.sub }}>{new Date(e.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div></div>
+                        <div className={`text-[15px] font-semibold ${e.amount >= 0 ? 'text-emerald-600' : ''}`}>{e.amount >= 0 ? '+' : ''}{formatWon(e.amount)}</div>
+                    </div>
                 ))}
             </div>
         </div>
