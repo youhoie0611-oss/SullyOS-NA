@@ -1,5 +1,5 @@
 import { bankMediaRow } from '../utils/bank/cafeBackupMedia';
-import { registerModWorldbookWriter } from '../utils/modWorldbookWriter';
+import { registerModWorldbookWriter, upsertModWorldbook } from '../utils/modWorldbookWriter';
 import { withApiFailover } from '../utils/apiFailover';
 import { isPlainBackupMessage } from '../utils/backupMessageRows';
 import { formatUnknownError, requestErrorAdvice, textErrorAdvice, type ErrorAdvice } from '../utils/errorSelfCheck';
@@ -41,7 +41,7 @@ import { resetLayoutsForLegacyOrder, withoutCustomAppEntries, withoutCustomAppWi
 import type { CustomAppLaunch, CustomAppPackage } from '../utils/customApps/types';
 import { CUSTOM_APP_DATA_CHANGED_EVENT, type CustomAppDataChange } from '../utils/customApps/writes';
 import { mergeMountedWorldbooks } from '../utils/worldbook';
-import { loadSocialCircle } from '../utils/socialCircle';
+import { getSocialCircle, loadSocialCircle } from '../utils/socialCircle';
 import { loadLifeEvents } from '../utils/lifeEventsStore';
 import { loadCharStates } from '../utils/charState';
 import { loadPreferences } from '../utils/preferInstead';
@@ -4071,6 +4071,41 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       onCustomAppDataChangedRef.current({ kind: 'worldbook.added', book, characters: changed ? [changed] : [] });
   };
   useEffect(() => { registerModWorldbookWriter((book, charId) => modWorldbookUpsertRef.current(book, charId)); }, []);
+
+  // 自用二改：生活循环 —— 日程排好后排「生活片刻」（聚会中途随机传讯息，开了主动消息 2.0 就上云），
+  // 回到小手机时补上不在眼前过的生活。主角（正在聊的角色）优先，每天有上限，见 utils/lifeMoments.ts、utils/lifeCatchUp.ts。
+  const lifeLoopRef = useRef<() => Promise<void>>(async () => {});
+  lifeLoopRef.current = async () => {
+      if (!isDataLoaded || !apiConfig?.apiKey) return;
+      const promoted = new Set(getSocialCircle().map(p => p.promotedCharId).filter(Boolean));
+      const ordered = [...characters].sort((a, b) => (Number(b.id === activeCharacterId) - Number(a.id === activeCharacterId)) || (Number(promoted.has(a.id)) - Number(promoted.has(b.id))));
+      const [{ isScheduleFeatureOn }, { getDailyScheduleForChar }, { getScheduleDateKey }, moments, catchUp] = await Promise.all([
+          import('../utils/scheduleGenerator'), import('../utils/dailySchedule'), import('../utils/scheduleTime'), import('../utils/lifeMoments'), import('../utils/lifeCatchUp'),
+      ]);
+      const deps = { apiConfig, userProfile, groups, realtimeConfig, updateCharacter };
+      const lifeDeps = { worldbooks, updateWorldbook, updateCharacter, addWorldbookMounted: async (book: Worldbook, ownerId: string) => upsertModWorldbook(book, ownerId) };
+      for (const char of ordered) {
+          if (!isScheduleFeatureOn(char)) continue;
+          try {
+              const schedule = await getDailyScheduleForChar(char);
+              if (!schedule?.generatedAt || schedule.date !== getScheduleDateKey(char)) continue;
+              await moments.planLifeMoments(char, schedule, deps);
+              await moments.fireDueLocalMoments(char, deps);
+              if (!promoted.has(char.id)) await catchUp.catchUpLife(char, userProfile, apiConfig, schedule, lifeDeps as any);
+          } catch (e) { console.warn('[生活循环]', char.name, e); }
+      }
+  };
+  useEffect(() => {
+      if (!isDataLoaded) return;
+      let running = false;
+      const run = () => { if (running || document.visibilityState !== 'visible') return; running = true; void lifeLoopRef.current().finally(() => { running = false; }); };
+      const first = window.setTimeout(run, 20_000);
+      const timer = window.setInterval(run, 5 * 60_000);
+      const onVisible = () => { if (document.visibilityState === 'visible') run(); };
+      document.addEventListener('visibilitychange', onVisible);
+      window.addEventListener('daily-schedule-landed', run);
+      return () => { window.clearTimeout(first); window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('daily-schedule-landed', run); };
+  }, [isDataLoaded]);
   const onCustomAppDataChangedRef = useRef(onCustomAppDataChanged);
   onCustomAppDataChangedRef.current = onCustomAppDataChanged;
   useEffect(() => {

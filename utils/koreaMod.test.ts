@@ -135,3 +135,24 @@ describe('好感度', () => {
         expect(affinityLabel(-70)).toBe('闹翻了');
     });
 });
+
+import { pickMoments } from './lifeMoments';
+import { catchUpCandidates } from './lifeCatchUp';
+describe('生活片刻与补生活', () => {
+    const sched = { date: '2030-05-01', generatedAt: 1, slots: [
+        { startTime: '09:00', activity: '上课', emoji: '', description: '' },
+        { startTime: '19:00', activity: '和同事聚餐', emoji: '', description: '和敏俊' },
+        { startTime: '22:00', activity: '回家', emoji: '', description: '' },
+        { startTime: '23:30', activity: '睡觉', emoji: '', description: '' },
+    ] } as any;
+    const char = { id: 'c1', customTimezoneEnabled: true, customTimezone: 'Asia/Seoul' };
+    it('掷中的时段排在时段中间，睡觉时段不排', () => {
+        const ms = pickMoments(char, sched, { now: Date.parse('2030-05-01T00:00:00Z'), random: () => 0.01 });
+        expect(ms.length).toBeGreaterThan(0);
+        expect(ms.every(m => m.activity !== '睡觉')).toBe(true);
+        expect(ms.length).toBeLessThanOrEqual(3);
+    });
+    it('只补日程里写明跟谁在一起、已经过去的时段', () => {
+        expect(catchUpCandidates(char, sched, ['敏俊'], new Date('2030-05-01T14:00:00Z'))).toEqual([1]);
+    });
+});
