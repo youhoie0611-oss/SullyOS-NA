@@ -1534,17 +1534,45 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
         historyWindowLoadingRef.current = false;
     }, [historyWindowRange]);
 
+    // 自用二改：「加载历史消息」后停在原来看的位置，不跳到最上面；滑到顶会自动续载
+    const loadMoreAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
+    const loadMoreBusyRef = useRef(false);
+    const collapsedCountRef = useRef(0);
+    const [showJumpButtons, setShowJumpButtons] = useState(false);
+    useLayoutEffect(() => {
+        const anchor = loadMoreAnchorRef.current;
+        const scroller = scrollRef.current;
+        if (!anchor || !scroller || scroller.scrollHeight === anchor.scrollHeight) return;
+        scroller.scrollTop = anchor.scrollTop + (scroller.scrollHeight - anchor.scrollHeight);
+        loadMoreAnchorRef.current = null;
+    }, [messages, visibleCount]);
+    const loadOlderMessages = useCallback(async () => {
+        if (loadMoreBusyRef.current || windowedFocusMsgId !== null) return;
+        const scroller = scrollRef.current;
+        loadMoreBusyRef.current = true;
+        if (scroller) loadMoreAnchorRef.current = { scrollHeight: scroller.scrollHeight, scrollTop: scroller.scrollTop };
+        try {
+            const next = visibleCountRef.current + LOAD_BATCH_SIZE;
+            visibleCountRef.current = next;
+            setVisibleCount(next);
+            await reloadMessages(next);
+        } finally { loadMoreBusyRef.current = false; }
+    }, [windowedFocusMsgId, reloadMessages]);
+
     const handleChatScroll = useCallback(() => {
         const scroller = scrollRef.current;
         if (!scroller) return;
         const distanceFromBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
         if (distanceFromBottom > 96) pendingMediaAutoScrollIdRef.current = null;
+        const wantJump = distanceFromBottom > 600 || scroller.scrollTop > 600 && windowedFocusMsgId !== null;
+        setShowJumpButtons(prev => prev === wantJump ? prev : wantJump);
+        if (!historyWindowRangeRef.current && windowedFocusMsgId === null && collapsedCountRef.current > 0 && scroller.scrollTop <= 40 && distanceFromBottom > 0) void loadOlderMessages();
 
         if (historyWindowScrollEnabledRef.current && historyWindowRangeRef.current) {
             if (scroller.scrollTop <= 96) extendHistoryWindow('older');
             else if (distanceFromBottom <= 96) extendHistoryWindow('newer');
         }
-    }, [extendHistoryWindow]);
+    }, [extendHistoryWindow, windowedFocusMsgId, loadOlderMessages]);
 
     const handleMessageMediaLoad = useCallback((messageId: number) => {
         if (windowedFocusMsgId !== null || pendingMediaAutoScrollIdRef.current !== messageId) return;
@@ -3851,6 +3879,20 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
     }, [activeCharacterId, renderedMessages, streamingBubbles]);
 
     const collapsedCount = Math.max(0, totalMsgCount - displayMessages.length);
+    collapsedCountRef.current = collapsedCount;
+    const jumpToOldest = async () => {
+        if (!char) return;
+        const all = await DB.getMessagesByCharId(char.id, true);
+        const first = all.find(m => isVisibleChatMessage(m, !!char.hideSystemLogs));
+        if (!first) return;
+        await handleJumpToMessageInChat(first.id);
+        requestAnimationFrame(() => requestAnimationFrame(() => { if (scrollRef.current) scrollRef.current.scrollTop = 0; }));
+    };
+    const jumpToLatest = async () => {
+        if (windowedFocusMsgId !== null) { await handleBackToCurrent(); return; }
+        const scroller = scrollRef.current;
+        if (scroller) scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+    };
     const hasOlderHistoryWindow = windowedFocusMsgId !== null && !!historyWindowRange && historyWindowRange.start > 0;
     const hasNewerHistoryWindow = windowedFocusMsgId !== null && !!historyWindowRange && historyWindowRange.end < chatDisplayMessages.length;
 
@@ -4207,12 +4249,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
                 )}
                 {collapsedCount > 0 && windowedFocusMsgId === null && (
                     <div className="flex justify-center mb-6">
-                        <button onClick={async () => {
-                            const nextVisibleCount = visibleCount + LOAD_BATCH_SIZE;
-                            visibleCountRef.current = nextVisibleCount;
-                            setVisibleCount(nextVisibleCount);
-                            await reloadMessages(nextVisibleCount);
-                        }} className="sully-chat-history-load px-4 py-2 bg-white/60 bg-white/50 backdrop-blur-sm rounded-full text-xs text-slate-500 shadow-sm border border-white hover:bg-white transition-colors">加载历史消息 ({collapsedCount})</button>
+                        <button onClick={() => void loadOlderMessages()} className="sully-chat-history-load px-4 py-2 bg-white/60 bg-white/50 backdrop-blur-sm rounded-full text-xs text-slate-500 shadow-sm border border-white hover:bg-white transition-colors">加载历史消息 ({collapsedCount})</button>
                     </div>
                 )}
                 {windowedFocusMsgId !== null && (
@@ -4422,6 +4459,18 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
                 )}
                 </ChatSubtitleLayer>
             </div>
+            {showJumpButtons && !selectionMode && (
+                <div className="relative h-0 z-30">
+                    <div className="absolute right-3 bottom-3 flex flex-col gap-2">
+                        <button onClick={() => void jumpToOldest()} aria-label="到最早的消息" className="w-9 h-9 rounded-full bg-white/90 dark:bg-zinc-800/90 shadow-md border border-black/5 grid place-items-center text-slate-600 dark:text-zinc-200 active:scale-95">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M5 11l7-7 7 7M5 19l7-7 7 7" /></svg>
+                        </button>
+                        <button onClick={() => void jumpToLatest()} aria-label="到最新的消息" className="w-9 h-9 rounded-full bg-white/90 dark:bg-zinc-800/90 shadow-md border border-black/5 grid place-items-center text-slate-600 dark:text-zinc-200 active:scale-95">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M19 13l-7 7-7-7M19 5l-7 7-7-7" /></svg>
+                        </button>
+                    </div>
+                </div>
+            )}
 
             <div className="relative z-40">
                 {mcdActivated && (
