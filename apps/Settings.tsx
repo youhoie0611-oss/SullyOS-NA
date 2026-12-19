@@ -1,5 +1,6 @@
 import BackupProgressDialog from '../components/settings/BackupProgressDialog';
 import { readApiFailoverSettings, writeApiFailoverSettings } from '../utils/apiFailover';
+import { readReplyLaterEnabled, writeReplyLaterEnabled } from '../utils/charAvailability';
 import DatabaseRescue from '../components/DatabaseRescue';
 import { isLargeValueReadError } from '../utils/indexedDbRead';
 import type { RescueExportOptions } from '../utils/userSpaceBackup';
@@ -2951,6 +2952,7 @@ const Settings: React.FC = () => {
                 />
                 <DemoModelRow />
                 <ApiFailoverRow />
+                <ReplyLaterRow />
                 <p className="text-xs text-slate-500 leading-relaxed break-words pl-1">
                   当前使用独立模型的角色为：{characters.filter(c => c.dialogueApi).map(c => c.name).join('、') || '暂无'}
                 </p>
@@ -4489,6 +4491,20 @@ const ApiFailoverRow: React.FC = () => {
         <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">API 出错时先自己重试 {settings.retries} 次；还是失败，就自动换到另一个分组的预设。注意：超时重试可能多算一次费用。</p>
       </div>
       <Switch aria-label="出错自动重试并换组" checked={settings.enabled} onChange={toggle} />
+    </div>
+  );
+};
+
+const ReplyLaterRow: React.FC = () => {
+  const [on, setOn] = React.useState(readReplyLaterEnabled);
+  const toggle = () => { writeReplyLaterEnabled(!on); setOn(!on); };
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-3.5 flex items-center justify-between gap-3">
+      <div>
+        <div className="text-xs font-bold text-slate-600">角色有自己的作息</div>
+        <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">睡觉时不回讯息、醒来才看到；在忙时先已读、晚点再回。连按两次生成可以叫醒 TA。</p>
+      </div>
+      <Switch aria-label="角色有自己的作息" checked={on} onChange={toggle} />
     </div>
   );
 };

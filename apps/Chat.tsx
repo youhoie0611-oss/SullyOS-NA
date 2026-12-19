@@ -65,6 +65,7 @@ import { PRESET_THEMES, DEFAULT_ARCHIVE_PROMPTS } from '../components/chat/ChatC
 import { resolveChatTheme } from '../utils/groupChat/theme';
 import ChatHeader from '../components/chat/ChatHeaderShell';
 import { ShareFat } from '@phosphor-icons/react';
+import { availabilityOf, availabilityToast, clearPendingReply, getPendingReply, readMarkFor, readReplyLaterEnabled, setPendingReply } from '../utils/charAvailability';
 import { decideRelay, lastRelayAt, relayCirclePerson, relayPhonePatch, saveRelay } from '../utils/friendRelay';
 import {useChatTailProfileGesture} from '../hooks/useChatTailProfileGesture';
 import ChatCharacterProfile from '../components/chat/ChatCharacterProfile';
@@ -1956,7 +1957,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
     }, [char, addToast, characters, userProfile, groups, realtimeConfig, requestConfirm]);
 
     // 顶栏 ⚡ 手动触发（也是「发完后自动生成」到点时调的那一下）。
-    const handleManualTrigger = () => {
+    const handleManualTrigger = (fromUser?: unknown) => {
         autoReply.cancel();
         if (isTyping || instantChatPending) {
             cancelChatSendProgress(char.id);
@@ -1967,8 +1968,45 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
             });
             return;
         }
+        // 自用二改：睡着了不回、在忙先已读晚点回；10 秒内再按一次就叫醒 / 叫过来
+        if (readReplyLaterEnabled() && !homePhone) {
+            const byUser = fromUser !== false;
+            const now = Date.now();
+            const wake = wakeAttemptRef.current;
+            const forced = byUser && wake?.charId === char.id && now - wake.at < 10_000;
+            if (!forced) {
+                const av = availabilityOf(char, scheduleData, now);
+                if (av.state !== 'free') {
+                    if (byUser || !getPendingReply(char.id)) setPendingReply(av, char.id, now);
+                    if (byUser) { wakeAttemptRef.current = { charId: char.id, at: now }; addToast(availabilityToast(chatCharacterDisplayName(char), av), 'info'); }
+                    setReadTick(n => n + 1);
+                    return;
+                }
+            }
+            wakeAttemptRef.current = null;
+            clearPendingReply(char.id);
+        }
         triggerAI(messages);
     };
+    const wakeAttemptRef = useRef<{ charId: string; at: number } | null>(null);
+    const [readTick, setReadTick] = useState(0);
+    const replyLaterRef = useRef<() => void>(() => {});
+    replyLaterRef.current = () => {
+        if (!char || isTyping || instantChatPending) return;
+        const p = getPendingReply(char.id);
+        setReadTick(n => n + 1);
+        if (!p || Date.now() < p.dueAt) return;
+        // 到点了：还在睡（例如日程改了）就再等，不然就回
+        const av = availabilityOf(char, scheduleData);
+        if (av.state === 'asleep') { setPendingReply(av, char.id); return; }
+        clearPendingReply(char.id);
+        triggerAI(messages);
+    };
+    useEffect(() => {
+        const t = window.setInterval(() => replyLaterRef.current(), 20_000);
+        const first = window.setTimeout(() => replyLaterRef.current(), 1500);
+        return () => { window.clearInterval(t); window.clearTimeout(first); };
+    }, [char?.id]);
 
     const openCalibration = (tab: CalibrationTab = 'memory') => {
         setModalType('none');
@@ -3859,8 +3897,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
     const kakaoUnreadFrom = useMemo(() => {
         let lastAi = -1;
         for (let i = renderedMessages.length - 1; i >= 0; i--) { if (renderedMessages[i].role === 'assistant') { lastAi = i; break; } }
-        return lastAi + 1;
-    }, [renderedMessages]);
+        // 已读不回：已经读过的讯息「1」消失，之后传的才显示
+        const readMark = char ? readMarkFor(char.id) : 0;
+        let from = lastAi + 1;
+        while (readMark && from < renderedMessages.length && (renderedMessages[from].timestamp || 0) <= readMark) from++;
+        return from;
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [renderedMessages, readTick, char?.id]);
     const timeSegmentStarts = useMemo(() => computeTimeSegmentStarts(renderedMessages, segmentByDay), [renderedMessages, segmentByDay]);
     // 每天第一条对话上方的日期分隔，照群聊默认显示（时间在顶部时由时间条自带日期，不另画）。
     const dayStarts = useMemo(() => computeTimeSegmentStarts(renderedMessages, true), [renderedMessages]);
@@ -3988,7 +4031,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
             || showActiveMsg2Modal || showAwayMessageModal || showThinkingChainModal
             || mcdAppOpen || luckinAppOpen || showForwardModal,
         generating: isTyping || instantChatPending,
-        onGenerate: handleManualTrigger,
+        onGenerate: () => handleManualTrigger(false),
     });
     // 角色自定义聊天背景：字段值可能是 blobref 令牌（二进制在 IndexedDB），这里解析成能直接
     // 喂进 CSS url() 的地址；data: / http(s) 之类的非令牌值渲染期原样透传。
