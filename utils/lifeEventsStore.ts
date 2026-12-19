@@ -15,6 +15,8 @@ export interface LifeEvent {
     activity: string;
     place?: string;
     participants: string[];
+    /** 交际圈档案 id（改名后还认得是同一个人） */
+    participantIds?: string[];
     /** 一句话纪录，给聊天记忆、哔哔、Spark 用 */
     summary: string;
     createdAt: number;

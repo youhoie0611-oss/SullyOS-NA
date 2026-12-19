@@ -44,8 +44,10 @@ const emptyState = (charId: string): CharState => ({ charId, promises: [], busy:
 async function save(state: CharState, char?: Pick<CharacterProfile, 'id' | 'name'>): Promise<void> {
     const store = await loadCharStates();
     // 只留最近的，免得越积越多
-    state.promises = state.promises.filter(p => !p.done || Date.now() - p.createdAt < 3 * 86400_000).slice(-12);
-    state.busy = state.busy.filter(b => !b.done || Date.now() - b.createdAt < 2 * 86400_000).slice(-8);
+    // 约定放两周、在忙放一周还没划掉就当自然过去了（不然很久以前的约定会一直「悬着」）
+    const age = (t: number) => Date.now() - t;
+    state.promises = state.promises.filter(p => p.done ? age(p.createdAt) < 3 * 86400_000 : age(p.createdAt) < 14 * 86400_000).slice(-12);
+    state.busy = state.busy.filter(b => b.done ? age(b.createdAt) < 2 * 86400_000 : age(b.createdAt) < 7 * 86400_000).slice(-8);
     cache = { ...store, [state.charId]: state };
     await DB.saveAsset(ASSET_KEY, JSON.stringify(cache));
     emit();
@@ -73,8 +75,12 @@ export async function noteScheduleForState(char: Pick<CharacterProfile, 'id' | '
     const state = structuredClone(getCharStateSync(char.id));
     if (state.condition.lastScheduleDate === schedule.date) return;
     const late = stayedUpLate(schedule);
+    // 中间隔了几天没排日程，也当那几天正常睡了，慢慢恢复
+    const prev = state.condition.lastScheduleDate ? Date.parse(state.condition.lastScheduleDate) : NaN;
+    const gap = Number.isFinite(prev) ? Math.max(0, Math.round((Date.parse(schedule.date) - prev) / 86400_000) - 1) : 0;
+    const base = Math.max(0, state.condition.lateNights - gap);
     state.condition = {
-        lateNights: late ? Math.min(5, state.condition.lateNights + 1) : Math.max(0, state.condition.lateNights - 1),
+        lateNights: late ? Math.min(5, base + 1) : Math.max(0, base - 1),
         lastScheduleDate: schedule.date,
         note: late ? '昨晚又熬夜了' : state.condition.note,
         updatedAt: Date.now(),

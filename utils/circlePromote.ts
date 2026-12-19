@@ -16,7 +16,7 @@ export async function promoteCirclePerson(p: CirclePerson, owner: CharacterProfi
     const ownerBooks = (owner.mountedWorldbooks || []).filter(b => b.id.startsWith('circle-') && b.id !== circleWorldbookId(p.id));
     const ownerSelf = { ...toMountedWorldbook({
         id: `circle-owner-${owner.id}-${p.id}`, title: owner.name, category: `交际圈 · ${p.name}`,
-        content: `${owner.name}是${p.name}的${p.relation || '朋友'}（${p.name}在${owner.name}交际圈里的身份是「${p.relation || '朋友'}」）。`,
+        content: `${owner.name}是${p.name}的${p.relation || '朋友'}（${p.name}在${owner.name}交际圈里的身份是「${p.relation || '朋友'}」）。${user.name}是${owner.name}在网上谈恋爱的对象，两人是远距离，没有见过面；${p.name}是通过${owner.name}才认识${user.name}的。`,
         constant: true, createdAt: Date.now(), updatedAt: Date.now(),
     }) };
     // 他和主角一起经历过的事（日常里碰到的那些），升级后私聊也记得

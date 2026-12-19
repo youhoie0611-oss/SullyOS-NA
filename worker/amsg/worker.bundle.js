@@ -15961,6 +15961,88 @@ var chattedDuringFire = (value, charId, nowMs, seenLastUserMessageAt) => {
   return value.lastUserMessageAt != null && (seenLastUserMessageAt == null || value.lastUserMessageAt > seenLastUserMessageAt);
 };
 
+// utils/koreanHotNews.ts
+var RSS2JSON = "https://api.rss2json.com/v1/api.json?rss_url=";
+var GNEWS_KR = "hl=ko&gl=KR&ceid=KR:ko";
+var RSS_FEEDS = {
+  kr_news: `https://news.google.com/rss?${GNEWS_KR}`,
+  kr_trends: "https://trends.google.com/trending/rss?geo=KR",
+  kr_ent: `https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?${GNEWS_KR}`,
+  kr_sports: `https://news.google.com/rss/headlines/section/topic/SPORTS?${GNEWS_KR}`
+};
+var KOREAN_HOTNEWS_LABELS = {
+  kr_news: "\u97E9\u56FD\u65B0\u95FB",
+  kr_trends: "\u97E9\u56FD\u70ED\u641C",
+  kr_ent: "\u97E9\u56FD\u5A31\u4E50",
+  kr_sports: "\u97E9\u56FD\u4F53\u80B2",
+  kr_wiki: "\u97E9\u6587\u7EF4\u57FA\u70ED\u95E8"
+};
+var KOREAN_HOTNEWS_PLATFORMS = Object.keys(KOREAN_HOTNEWS_LABELS);
+var isKoreanHotNewsPlatform = (key) => Object.prototype.hasOwnProperty.call(KOREAN_HOTNEWS_LABELS, key);
+var stripHtml = (s) => typeof s === "string" ? s.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim() : "";
+var splitPublisher = (title) => {
+  const m = title.match(/^(.*\S)\s+-\s+([^-]{1,40})$/);
+  return m ? { title: m[1], publisher: m[2].trim() } : { title };
+};
+var fetchRssFeed = async (key, limit) => {
+  const label = KOREAN_HOTNEWS_LABELS[key];
+  const res = await fetch(`${RSS2JSON}${encodeURIComponent(RSS_FEEDS[key])}`, {
+    headers: { Accept: "application/json" },
+    __sullyHandlesFailure: true
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  if (data?.status !== "ok" || !Array.isArray(data.items)) throw new Error(data?.message || "bad feed");
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const it of data.items) {
+    const raw = stripHtml(it?.title);
+    if (!raw) continue;
+    const { title, publisher } = key === "kr_trends" ? { title: raw, publisher: void 0 } : splitPublisher(raw);
+    if (seen.has(title)) continue;
+    seen.add(title);
+    const body = stripHtml(it?.description);
+    const desc = body && !body.startsWith(title) && body !== raw ? body.slice(0, 160) : void 0;
+    out.push({
+      title,
+      source: label,
+      url: typeof it?.link === "string" ? it.link : void 0,
+      desc: desc || (publisher ? `\u6765\u6E90\uFF1A${publisher}` : void 0)
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+};
+var fetchKoWikiMostRead = async (limit, now = /* @__PURE__ */ new Date()) => {
+  const label = KOREAN_HOTNEWS_LABELS.kr_wiki;
+  const d = new Date(now.getTime() - 24 * 3600 * 1e3);
+  const path = `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${String(d.getUTCDate()).padStart(2, "0")}`;
+  const res = await fetch(`https://api.wikimedia.org/feed/v1/wikipedia/ko/featured/${path}`, {
+    headers: { Accept: "application/json" },
+    __sullyHandlesFailure: true
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  const articles = Array.isArray(data?.mostread?.articles) ? data.mostread.articles : [];
+  return articles.filter((a) => a && typeof a.normalizedtitle === "string" && !a.normalizedtitle.includes(":") && a.type !== "disambiguation").slice(0, limit).map((a) => ({
+    title: a.normalizedtitle,
+    source: label,
+    url: a.content_urls?.desktop?.page,
+    desc: stripHtml(a.description || a.extract).slice(0, 160) || void 0
+  }));
+};
+var fetchKoreanHotNews = async (key, limit) => {
+  const label = KOREAN_HOTNEWS_LABELS[key] || key;
+  try {
+    const items = key === "kr_wiki" ? await fetchKoWikiMostRead(limit) : await fetchRssFeed(key, limit);
+    console.log(`[hot_news] ${label}(${key}) \u2713 \u53D6 ${items.length} \u6761`);
+    return items;
+  } catch (e) {
+    console.warn(`[hot_news] ${label}(${key}) \u2717 \u62C9\u53D6\u5931\u8D25:`, e?.message || e);
+    return [];
+  }
+};
+
 // utils/realtimeWorldCore.ts
 var readJson = async (res) => {
   const text2 = await res.text();
@@ -16364,13 +16446,16 @@ var HOTNEWS_PLATFORM_LABELS = {
   eastmoney: "\u4E1C\u65B9\u8D22\u5BCC",
   xueqiu: "\u96EA\u7403",
   cls: "\u8D22\u8054\u793E",
-  tenxunwang: "\u817E\u8BAF\u7F51"
+  tenxunwang: "\u817E\u8BAF\u7F51",
+  ...KOREAN_HOTNEWS_LABELS
 };
-var DEFAULT_HOTNEWS_PLATFORMS = ["weibo", "zhihu", "baidu", "bilibili", "douyin"];
-var resolveHotNewsPlatforms = (platforms) => platforms && platforms.length > 0 ? platforms : DEFAULT_HOTNEWS_PLATFORMS;
+var LEGACY_DEFAULT_HOTNEWS_PLATFORMS = ["weibo", "zhihu", "baidu", "bilibili", "douyin"];
+var DEFAULT_HOTNEWS_PLATFORMS = ["kr_news", "kr_trends", "kr_ent", "kr_wiki"];
+var resolveHotNewsPlatforms = (platforms) => platforms && platforms.length > 0 && !sameHotNewsPlatforms(platforms, LEGACY_DEFAULT_HOTNEWS_PLATFORMS) ? platforms : DEFAULT_HOTNEWS_PLATFORMS;
 var fetchHotNews = async (platforms, perPlatform = 12, total = 240) => {
   const list = resolveHotNewsPlatforms(platforms);
   const perPlatformResults = await Promise.all(list.map(async (p) => {
+    if (isKoreanHotNewsPlatform(p)) return fetchKoreanHotNews(p, perPlatform);
     const label = HOTNEWS_PLATFORM_LABELS[p] || p;
     try {
       const res = await fetch(`${HOTNEWS_API_BASE_URL}/?platform=${encodeURIComponent(p)}`, {
@@ -16457,6 +16542,10 @@ var renderRealtimeWorldBlock = (input) => {
     parts.push(`\uFF08\u4EE5\u4E0B\u662F\u73B0\u5B9E\u91CC\u771F\u5B9E\u5728\u53D1\u751F / \u88AB\u70ED\u8BAE\u7684\u4E8B\uFF0C\u662F\u4F60\u8BA4\u77E5\u7684\u4E00\u90E8\u5206\uFF0C\u4E0D\u662F\u5FC5\u987B\u64AD\u62A5\u7684\u6E05\u5355\u3002`);
     parts.push(`\u62FF\u634F\u5206\u5BF8\uFF1A\u5F53\u5BF9\u65B9\u660E\u663E\u5728\u653E\u677E\u3001\u95F2\u7740\u6253\u53D1\u65F6\u95F4\u3001\u8BDD\u5934\u4E5F\u6DE1\u4E0B\u6765\u65F6\uFF0C\u53EF\u4EE5\u81EA\u7136\u5730\u6311\u4E00\u4E24\u6761\u4F60\u611F\u5174\u8DA3\u7684\u804A\u8D77\u6765\u3001\u6D3B\u8DC3\u4E0B\u6C14\u6C1B\uFF1B`);
     parts.push(`\u4F46\u5982\u679C\u5BF9\u65B9\u6B63\u5728\u8BF4\u4E00\u4EF6\u660E\u786E\u7684\u4E8B / \u5728\u8BA4\u771F\u804A\u67D0\u4E2A\u8BDD\u9898 / \u5E26\u7740\u60C5\u7EEA\uFF0C\u5C31\u522B\u786C\u63D2\u70ED\u70B9\uFF0C\u5B89\u9759\u5F53\u80CC\u666F\u77E5\u8BC6\u5C31\u597D\u3002\uFF09`);
+    const krLabels = new Set(Object.values(KOREAN_HOTNEWS_LABELS));
+    if (news.some((n) => n.source && krLabels.has(n.source))) {
+      parts.push(`\u6807\u7740\u300C\u97E9\u56FD\u2026\u300D\u7684\u8FD9\u4E9B\uFF0C\u662F\u4F60\u6700\u8FD1\u5237 Threads \u65F6\u5728\u97E9\u56FD\u8FD9\u8FB9\u770B\u5230\u5927\u5BB6\u5728\u8BA8\u8BBA\u7684\u8BDD\u9898\u548C\u65B0\u95FB\u3002\u63D0\u8D77\u65F6\u53EF\u4EE5\u8BF4\u662F\u5728 Threads \u4E0A\u770B\u5230\u7684\uFF0C\u7528\u4F60\u81EA\u5DF1\u5237\u624B\u673A\u65F6\u7684\u53E3\u543B\u3002`);
+    }
     news.forEach((n) => {
       const source = n.source ? `\uFF08${n.source}\uFF09` : "";
       let line = `- ${n.title}${source}`;

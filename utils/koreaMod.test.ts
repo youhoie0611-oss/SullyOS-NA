@@ -90,3 +90,27 @@ describe('角色近况', () => {
         expect(t).toContain('回消息会变少');
     });
 });
+
+import { zonedTimeToEpoch } from './lifeEvents';
+import { koreaCharTimezonePatch, koreaRealtimeMigrate } from './koreaDefaults';
+
+describe('韩国默认值与时间', () => {
+    it('首尔 19:00 换成正确的时间戳', () => {
+        expect(new Date(zonedTimeToEpoch('2026-12-19', '19:00', 'Asia/Seoul')).toISOString()).toBe('2026-12-19T10:00:00.000Z');
+    });
+    it('只给没设过时区的角色补首尔', () => {
+        expect(koreaCharTimezonePatch({})).toEqual({ customTimezoneEnabled: true, customTimezone: 'Asia/Seoul' });
+        expect(koreaCharTimezonePatch({ customTimezoneEnabled: false })).toBeNull();
+    });
+    it('实时设置只迁一次', () => {
+        const store = new Map<string, string>();
+        const st = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } };
+        const a = koreaRealtimeMigrate({ weatherCity: 'Beijing', newsEnabled: false }, st);
+        expect(a).toMatchObject({ weatherCity: 'Seoul', newsEnabled: true, weatherEnabled: true });
+        const b = koreaRealtimeMigrate({ weatherCity: 'Busan', newsEnabled: false }, st);
+        expect(b).toMatchObject({ weatherCity: 'Busan', newsEnabled: false });
+    });
+    it('睡觉的时段不会碰到人', () => {
+        expect(pickCircleEncounter('nobody', '睡觉', () => 0)).toEqual([]);
+    });
+});

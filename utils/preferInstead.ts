@@ -9,8 +9,8 @@ export interface PreferItem { id: string; original?: string; prefer: string; cre
 type Store = Record<string, PreferItem[]>;
 let cache: Store | null = null;
 
-export async function loadPreferences(): Promise<Store> {
-    if (cache) return cache;
+export async function loadPreferences(force = false): Promise<Store> {
+    if (cache && !force) return cache;
     try { const raw = await DB.getAsset(ASSET_KEY); cache = raw ? JSON.parse(raw) : {}; } catch { cache = {}; }
     return cache!;
 }

@@ -197,7 +197,7 @@ const samePreviewContent = (a: GroupStreamPreview | null, b: Pick<GroupStreamPre
 
 const GroupChat: React.FC = () => {
     const playChatNotificationSound = useChatNotificationSound();
-    const { closeApp, groups, createGroup, updateGroup, deleteGroup, characters, updateCharacter, apiConfig, memoryPalaceConfig, addToast, userProfile, characterGroups, theme: rawOsTheme, updateTheme, customThemes, realtimeConfig } = useOS();
+    const { closeApp, groups, createGroup, updateGroup, deleteGroup, characters, updateCharacter, apiConfig, memoryPalaceConfig, addToast, userProfile, characterGroups, theme: rawOsTheme, updateTheme, customThemes, realtimeConfig, unreadMessages } = useOS();
     // 自用二改：群聊也固定成通讯软件样式（utils/kakaoChat.ts）。
     const kakaoOn = KAKAO_CHAT_ENABLED;
     const kakaoDark = useMemo(() => prefersKakaoDark(rawOsTheme), [rawOsTheme?.darkMode]);
@@ -2219,7 +2219,7 @@ const GroupChat: React.FC = () => {
                 chromeStyle={osTheme.chatChromeStyle}
                 acnh={acnh}
                 toneProbeKey={headerToneProbeKey}
-                kakao={kakaoOn ? { dark: kakaoDark, unread: 0, onMenu: openGroupSettings } : undefined}
+                kakao={kakaoOn ? { dark: kakaoDark, unread: Object.values(unreadMessages || {}).reduce((n: number, v) => n + (Number(v) || 0), 0), onMenu: openGroupSettings } : undefined}
             />
 
             {/* Messages Area */}
@@ -2383,6 +2383,7 @@ const GroupChat: React.FC = () => {
                 actions 面板整体替换为群聊自己的一组 */}
             <AlbumPhotoPicker inputRef={fileInputRef} onImageSelect={handleImageFile} />
             <ChatInputArea
+                placeholderText={kakaoOn ? '输入讯息' : undefined}
                 input={input}
                 setInput={handleInputChange}
                 isTyping={isTyping}

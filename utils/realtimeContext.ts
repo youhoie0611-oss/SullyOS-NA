@@ -102,11 +102,12 @@ export interface RealtimeConfig {
 
 // 默认配置
 export const defaultRealtimeConfig: RealtimeConfig = {
+    // 自用二改：主角住在韩国，天气默认首尔（开机时 koreaRealtimeMigrate 会把天气和热点打开）
     weatherEnabled: false,
     weatherApiKey: '',
     weatherFreeSource: 'wttr',
     weatherFreeSourceMigration: 1,
-    weatherCity: 'Beijing',
+    weatherCity: 'Seoul',
     newsEnabled: false,
     newsApiKey: '',
     newsPlatforms: ['kr_news', 'kr_trends', 'kr_ent', 'kr_wiki'],

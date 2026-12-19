@@ -1,6 +1,7 @@
 // 自用二改：「日常」—— 取代「见面」。主角照日程过自己的生活，路上会碰到交际圈的人，你只能偷看。
 // 原作 SullyOS（qegj567-cloud/SullyOS），非商用。生成逻辑见 utils/dailyLife.ts。
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { getSocialCircle } from '../utils/socialCircle';
 import { ENERGY_LABEL, energyOf, getCharStateSync, loadCharStates, markStateItemDone, subscribeCharState } from '../utils/charState';
 import { ArrowClockwise, Eye, Sparkle, BookmarkSimple, CalendarBlank } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
@@ -112,10 +113,14 @@ const DailyLifeApp: React.FC = () => {
     };
 
     /** 写进私聊记录：TA 自己记得这段经历，但不知道你看过。 */
+    const rememberedRef = useRef(new Set<string>());
     const remember = async (idx: number) => {
         if (!char || !fresh) return;
         const slot = fresh.slots[idx];
         if (!slot?.theater?.lines.length) return;
+        const key = `${char.id}|${fresh.date}|${slot.startTime}|${slot.theater.generatedAt}`;
+        if (rememberedRef.current.has(key)) { addToast(`${char.name} 已经记得这段了`, 'info'); return; }
+        rememberedRef.current.add(key);
         await DB.saveMessage({
             charId: char.id, role: 'user', type: 'theater_card',
             content: `${slot.startTime} · ${slot.activity}`,
@@ -139,7 +144,7 @@ const DailyLifeApp: React.FC = () => {
                 </div>
                 {!open && (
                     <div className="flex gap-2 overflow-x-auto no-scrollbar px-4 pb-3">
-                        {characters.map(c => (
+                        {characters.filter(c => c.id === charId || !getSocialCircle().some(p => p.promotedCharId === c.id)).map(c => (
                             <button key={c.id} onClick={() => setCharId(c.id)}
                                 className={`flex items-center gap-1.5 shrink-0 rounded-full pl-1 pr-3 py-1 border text-[13px] font-semibold transition ${c.id === charId ? 'bg-stone-800 text-white border-stone-800' : 'bg-white text-stone-600 border-stone-200'}`}>
                                 <TokenImg value={c.avatar} alt="" className="w-6 h-6 rounded-full object-cover" />{c.name}

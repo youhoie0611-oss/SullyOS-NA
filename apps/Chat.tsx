@@ -65,7 +65,7 @@ import { PRESET_THEMES, DEFAULT_ARCHIVE_PROMPTS } from '../components/chat/ChatC
 import { resolveChatTheme } from '../utils/groupChat/theme';
 import ChatHeader from '../components/chat/ChatHeaderShell';
 import { ShareFat } from '@phosphor-icons/react';
-import { decideRelay, relayCirclePerson, saveRelay } from '../utils/friendRelay';
+import { decideRelay, lastRelayAt, relayCirclePerson, relayPhonePatch, saveRelay } from '../utils/friendRelay';
 import {useChatTailProfileGesture} from '../hooks/useChatTailProfileGesture';
 import ChatCharacterProfile from '../components/chat/ChatCharacterProfile';
 import CharacterEntryTransition from '../components/chat/CharacterEntryTransition';
@@ -232,11 +232,17 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
         if (!owner) { addToast('找不到这位朋友对应的主角', 'error'); return; }
         if (!apiConfig?.baseUrl || !apiConfig?.apiKey) { addToast('先在设置里填好 API', 'error'); return; }
         relayBusyRef.current = true;
-        addToast(`${char.name}在想要不要告诉${owner.name}…`, 'info');
         try {
-            const d = await decideRelay({ friend: char, owner, person: relayPerson, user: userProfile, history: messages, api: apiConfig });
+            const since = await lastRelayAt(char.id);
+            if (!messages.some(m => m.type === 'text' && m.role === 'user' && (m.timestamp || 0) > since)) {
+                addToast(since ? '上次转达之后还没聊新的内容' : `先跟${char.name}聊几句再让 TA 转达`, 'info');
+                return;
+            }
+            addToast(`${char.name}在想要不要告诉${owner.name}…`, 'info');
+            const d = await decideRelay({ friend: char, owner, person: relayPerson, user: userProfile, history: messages, since, api: apiConfig });
             if (d.relay) {
                 await saveRelay(owner, { id: `relay-${Date.now()}`, ownerCharId: owner.id, friendCharId: char.id, friendName: char.name, message: d.message, at: Date.now() });
+                updateCharacter(owner.id, cur => relayPhonePatch(cur, relayPerson, d.message));
                 addToast(`${char.name}决定告诉${owner.name}：「${d.message.slice(0, 40)}」`, 'success');
             } else {
                 addToast(`${char.name}觉得这事不该说${d.reason ? `（${d.reason.slice(0, 30)}）` : ''}`, 'info');
@@ -244,7 +250,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
         } catch (e: any) {
             addToast(`转达失败：${e?.message || e}`, 'error');
         } finally { relayBusyRef.current = false; }
-    }, [char, relayPerson, characters, apiConfig, userProfile, messages, addToast]);
+    }, [char, relayPerson, characters, apiConfig, userProfile, messages, addToast, updateCharacter]);
     // 即时对话：这一轮已经交给云端、还没等到回复。它跟 isTyping 不一样——生成不在这台
     // 设备上跑，所以要扛得住关页面重开（记录落在 localStorage，见 amsgInstantChat）。
     const [instantChatPending, setInstantChatPending] = useState(false);

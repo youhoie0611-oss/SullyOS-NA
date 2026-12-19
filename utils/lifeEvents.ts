@@ -16,6 +16,7 @@ import { upsertContact, parseTranscript, serializeTurns } from './relationshipCh
 import { appendFriendGroupLines } from './friendGroupChat';
 import type { UserProfile } from '../types';
 import { SOCIAL_CIRCLE_WORLDBOOK_GROUP, type CirclePerson } from './socialCircle';
+import { upsertModWorldbook } from './modWorldbookWriter';
 import { applyStateChanges, parseStateChanges, STATE_SECTION_FORMAT, type StateChanges } from './charState';
 
 export { LIFE_EVENTS_ASSET_KEY, loadLifeEvents, getLifeEventsSync, recentLifeEvents, lifeEventsFeedPrompt, type LifeEvent } from './lifeEventsStore';
@@ -81,6 +82,19 @@ export function parseLifeEventSections(raw: string, charName: string, friendName
     };
 }
 
+/** 角色当地的「日期 + 时刻」换成时间戳（角色设了时区就按角色的，不然按本机）。 */
+export function zonedTimeToEpoch(date: string, time: string, timeZone?: string): number {
+    const naive = Date.parse(`${date}T${time}:00Z`);
+    if (!Number.isFinite(naive)) return NaN;
+    if (!timeZone) return Date.parse(`${date}T${time}:00`);
+    try {
+        const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+            .formatToParts(new Date(naive)).map(x => [x.type, x.value]));
+        const asIfUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
+        return naive - (asIfUtc - naive);
+    } catch { return Date.parse(`${date}T${time}:00`); }
+}
+
 // ── 分发 ──
 
 export interface LifeEventDeps {
@@ -95,7 +109,7 @@ const friendLifelogWorldbookId = (friendCharId: string, ownerCharId: string) => 
 
 /** 升级成正式角色的朋友：他亲身参与过的事，做成他自己的世界书。没有一起做过的事就返回 null。 */
 export async function buildFriendLifelogBook(friend: CirclePerson, owner: CharacterProfile, friendCharId: string): Promise<Worldbook | null> {
-    const events = (await loadLifeEvents()).filter(e => e.ownerCharId === owner.id && e.participants.includes(friend.name)).slice(-WORLDBOOK_EVENTS);
+    const events = (await loadLifeEvents()).filter(e => e.ownerCharId === owner.id && (e.participantIds?.includes(friend.id) || e.participants.includes(friend.name))).slice(-WORLDBOOK_EVENTS);
     if (!events.length) return null;
     const now = Date.now();
     return {
@@ -111,8 +125,8 @@ async function syncFriendLifelog(friend: CirclePerson, owner: CharacterProfile, 
     if (!friend.promotedCharId) return;
     const book = await buildFriendLifelogBook(friend, owner, friend.promotedCharId);
     if (!book) return;
-    if (deps.worldbooks.some(b => b.id === book.id)) await deps.updateWorldbook(book.id, { content: book.content });
-    else await deps.addWorldbookMounted(book, friend.promotedCharId);
+    void deps;
+    await upsertModWorldbook(book, friend.promotedCharId);
 }
 
 export function lifelogContent(owner: CharacterProfile, events: LifeEvent[]): string {
@@ -137,7 +151,7 @@ export async function applyLifeEvent(p: {
     const event: LifeEvent = {
         id: `le-${now}-${Math.random().toString(36).slice(2, 7)}`,
         ownerCharId: owner.id, date: p.date, time: p.time, activity: p.activity, place: p.place,
-        participants: people.map(x => x.name), summary: sections.summary, createdAt: now,
+        participants: people.map(x => x.name), participantIds: people.map(x => x.id), summary: sections.summary, createdAt: now,
     };
     const events = await loadLifeEvents();
     await saveLifeEvents([...events, event]);
@@ -145,9 +159,7 @@ export async function applyLifeEvent(p: {
     // 聊天记忆：世界书「最近的生活」，常驻挂在主角身上
     const wbId = lifelogWorldbookId(owner.id);
     const content = lifelogContent(owner, recentLifeEvents(owner.id));
-    const prev = deps.worldbooks.find(b => b.id === wbId);
-    if (prev) await deps.updateWorldbook(wbId, { content });
-    else await deps.addWorldbookMounted({
+    await upsertModWorldbook({
         id: wbId, title: `${owner.name}最近的生活`, content, category: `交际圈 · ${owner.name}`,
         group: SOCIAL_CIRCLE_WORLDBOOK_GROUP, constant: true, createdAt: now, updatedAt: now,
     }, owner.id);
@@ -193,7 +205,7 @@ export async function applyLifeEvent(p: {
     }
 
     // Spark：主角和朋友各一则。发文时间跟着事情发生的时间走（事后一阵子），不是偷看的这一刻。
-    const happenedAt = Date.parse(`${p.date}T${/^\d{1,2}:\d{2}$/.test(p.time) ? p.time.padStart(5, '0') : '12:00'}:00`);
+    const happenedAt = zonedTimeToEpoch(p.date, /^\d{1,2}:\d{2}$/.test(p.time) ? p.time.padStart(5, '0') : '12:00', owner.customTimezoneEnabled ? owner.customTimezone : undefined);
     const postAt = Number.isFinite(happenedAt) ? Math.min(now, happenedAt + 75 * 60_000) : now;
     try {
         const { loadSparkIdentity } = await import('./sparkRefresh');

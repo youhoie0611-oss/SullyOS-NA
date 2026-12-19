@@ -44,6 +44,8 @@ import { mergeMountedWorldbooks } from '../utils/worldbook';
 import { loadSocialCircle } from '../utils/socialCircle';
 import { loadLifeEvents } from '../utils/lifeEventsStore';
 import { loadCharStates } from '../utils/charState';
+import { loadPreferences } from '../utils/preferInstead';
+import { koreaCharTimezonePatch, koreaRealtimeMigrate } from '../utils/koreaDefaults';
 import { customAppPlaysSound, primeCustomAppAudio } from '../utils/customApps/hostAudio';
 import { getInstalledCustomAppsSnapshot, loadInstalledCustomApps } from '../utils/customApps/installed';
 import { customAppWidgetKeeper } from '../utils/customApps/widgets';
@@ -1960,16 +1962,21 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 if (parsed?.xhsMcpConfig?.serverUrl) {
                     parsed.xhsMcpConfig.serverUrl = rewriteStaleWorkerUrl(parsed.xhsMcpConfig.serverUrl);
                 }
-                const migrated = migrateFreeWeatherPreference(parsed);
+                const migratedBase = migrateFreeWeatherPreference(parsed);
+                const migrated = koreaRealtimeMigrate(migratedBase);
                 const config = { ...defaultRealtimeConfig, ...migrated };
                 setRealtimeConfig(config);
                 if (migrated !== parsed) {
                     localStorage.setItem('os_realtime_config', JSON.stringify(migrated));
-                    if (!parsed.weatherApiKey?.trim() && parsed.weatherFreeSource !== 'wttr') syncAmsgToolConfig(gateXhsForPackage(config));
+                    if (migrated !== migratedBase || (!parsed.weatherApiKey?.trim() && parsed.weatherFreeSource !== 'wttr')) syncAmsgToolConfig(gateXhsForPackage(config));
                 }
             } catch (e) {
                 console.error('Failed to load realtime config', e);
             }
+        } else {
+            // 自用二改：新装的也直接打开天气（首尔）和韩国热点
+            const config = koreaRealtimeMigrate({ ...defaultRealtimeConfig });
+            if (config.newsEnabled) { setRealtimeConfig(config); localStorage.setItem('os_realtime_config', JSON.stringify(config)); }
         }
 
         // 回填后同步刷新最初在首帧 useState 惰性读取的 localStorage 配置：
@@ -2230,6 +2237,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         void loadCharStates();
         const refreshedMounts = await DB.repairMountedWorldbookSwitches(dbChars, dbWorldbooks);
         let finalChars = dbChars.map(char => refreshedMounts.get(char.id) ?? char);
+        // 自用二改：主角住在韩国，没设过时区的角色默认按首尔时间过日子
+        finalChars = await Promise.all(finalChars.map(async char => {
+            const patch = koreaCharTimezonePatch(char);
+            if (!patch) return char;
+            const next = { ...char, ...patch };
+            try { await DB.saveCharacter(next); } catch { return char; }
+            return next;
+        }));
 
         // A failed read is not an empty installation: never overwrite the saved Sully with defaults.
         if (SESSION_SPACE_ID === DEFAULT_SPACE_ID && charactersReadSucceeded && !finalChars.some(c => c.id === sullyV2.id)) {
@@ -4041,8 +4056,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const worldbooksForModRef = useRef(worldbooks);
   worldbooksForModRef.current = worldbooks;
   const modWorldbookUpsertRef = useRef<(book: Worldbook, charId: string) => Promise<void>>(async () => {});
+  const modWorldbookAddedRef = useRef(new Set<string>());
   modWorldbookUpsertRef.current = async (book: Worldbook, charId: string) => {
-      if (worldbooksForModRef.current.some(b => b.id === book.id)) { await updateWorldbook(book.id, { content: book.content, title: book.title }); return; }
+      // 自用二改：同一本书刚新增、列表还没刷新时又来一次，当作更新，免得出现两本同名世界书
+      if (worldbooksForModRef.current.some(b => b.id === book.id) || modWorldbookAddedRef.current.has(`${book.id}|${charId}`)) {
+          await DB.saveWorldbook({ ...book });
+          await updateWorldbook(book.id, { content: book.content, title: book.title }).catch(() => {});
+          return;
+      }
+      modWorldbookAddedRef.current.add(`${book.id}|${charId}`);
       const changed = await DB.addWorldbookMounted(book, charId);
       onCustomAppDataChangedRef.current({ kind: 'worldbook.added', book, characters: changed ? [changed] : [] });
   };
@@ -5949,6 +5971,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           void loadSocialCircle(true);
           void loadLifeEvents(true);
           void loadCharStates(true);
+          void loadPreferences(true);
           const refreshedMounts = await DB.repairMountedWorldbookSwitches(restoredChars, books);
           const chars = restoredChars.map(char => refreshedMounts.get(char.id) ?? char);
           const novelList = await DB.getAllNovels();

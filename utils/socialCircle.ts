@@ -180,6 +180,8 @@ export function pickCircleEncounter(ownerCharId: string, slotText: string, rando
     if (!people.length) return [];
     const named = people.filter(p => slotText.includes(p.name) || (p.handle && slotText.includes(p.handle)));
     if (named.length) return named.slice(0, 3);
+    // 睡觉、洗澡、独处休息的时段不会凭空碰到人
+    if (/睡|入眠|就寝|午休|洗澡|沐浴|发呆|独处|一个人/.test(slotText)) return [];
     if (random() > 0.6) return [];
     const pool = people.flatMap(p => p.closeness === 'close' ? [p, p, p] : [p]);
     const first = pool[Math.floor(random() * pool.length)];

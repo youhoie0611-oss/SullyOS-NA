@@ -20,7 +20,7 @@ type Sub = null | 'add' | 'strangers';
 const previewOf = (m?: Message): string => {
     if (!m) return '';
     if (m.type === 'text') return String(m.content || '').replace(/\s+/g, ' ').slice(0, 60);
-    const label: Record<string, string> = { image: '[图片]', emoji: '[表情]', voice: '[语音]', transfer: '[送金]', music_card: '[音乐]' };
+    const label: Record<string, string> = { image: '[图片]', emoji: '[表情]', voice: '[语音]', transfer: '[送金]', music_card: '[音乐]', theater_card: '[日常片段]', call_log: '[通话]', location: '[位置]', sticker: '[贴图]', red_packet: '[红包]' };
     return label[m.type] || '[消息]';
 };
 const timeOf = (ts?: number): string => {
@@ -64,12 +64,15 @@ export const MessengerHome: React.FC<{ onOpenChat: (charId: string) => void }> =
     const charById = useMemo(() => new Map(characters.map(ch => [ch.id, ch])), [characters]);
     const metNames = useMemo(() => {
         const s = new Set<string>();
-        for (const e of getLifeEventsSync()) for (const n of e.participants) s.add(`${e.ownerCharId}|${n}`);
+        for (const e of getLifeEventsSync()) {
+            for (const n of e.participants) s.add(`${e.ownerCharId}|${n}`);
+            for (const id of e.participantIds || []) s.add(`id|${id}`);
+        }
         return s;
     }, [circle, lastMsgTimestamp]);
     const promotedAlive = (p: CirclePerson) => !!p.promotedCharId && charById.has(p.promotedCharId);
     const addable = circle.filter(p => !promotedAlive(p) && !p.dismissed && charById.has(p.ownerCharId));
-    const met = addable.filter(p => metNames.has(`${p.ownerCharId}|${p.name}`));
+    const met = addable.filter(p => (metNames.has(`id|${p.id}`) || metNames.has(`${p.ownerCharId}|${p.name}`)));
     const requests = circle.filter(promotedAlive).sort((a, b) => (b.promotedAt || b.updatedAt) - (a.promotedAt || a.updatedAt));
 
     const chats = useMemo(() => [...characters].sort((a, b) => (lastByChar[b.id]?.timestamp || 0) - (lastByChar[a.id]?.timestamp || 0)), [characters, lastByChar]);
@@ -148,6 +151,7 @@ export const MessengerHome: React.FC<{ onOpenChat: (charId: string) => void }> =
         );
     }
 
+    const totalUnread = characters.reduce((n, ch) => n + (Number(unreadMessages?.[ch.id]) || 0), 0);
     const titles: Record<Tab, string> = { friends: '好友', chats: '聊天', calls: '通话', more: '更多' };
     return (
         <div className="h-full w-full flex flex-col" style={{ background: c.bg, color: c.ink }}>
@@ -199,7 +203,7 @@ export const MessengerHome: React.FC<{ onOpenChat: (charId: string) => void }> =
             <div className="shrink-0 grid grid-cols-4" style={{ borderTop: `1px solid ${c.line}`, paddingBottom: 'var(--safe-bottom, 0px)' }}>
                 {([['friends', '好友', User], ['chats', '聊天', ChatCircle], ['calls', '通话', Phone], ['more', '更多', DotsThree]] as const).map(([key, label, Icon]) => (
                     <button key={key} onClick={() => { setTab(key); setQuery(null); }} className="flex flex-col items-center gap-0.5 py-2" style={{ color: tab === key ? c.ink : c.sub }}>
-                        <Icon className="w-6 h-6" weight={tab === key ? 'fill' : 'regular'} /><span className="text-[11px]">{label}</span>
+                        <span className="relative"><Icon className="w-6 h-6" weight={tab === key ? 'fill' : 'regular'} />{key === 'chats' && totalUnread > 0 && <span className="absolute -top-1 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#fa5a3c] text-white text-[10px] font-bold grid place-items-center">{totalUnread > 99 ? '99+' : totalUnread}</span>}</span><span className="text-[11px]">{label}</span>
                     </button>
                 ))}
             </div>

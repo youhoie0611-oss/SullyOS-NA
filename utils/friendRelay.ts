@@ -4,7 +4,8 @@
 // 朋友会按聊天内容和自己跟主角的关系自己决定：有的会说、有的觉得不该说、有的只挑一部分讲。
 // 决定说的话，写进主角身上一条常驻世界书「朋友转达的话」，主角之后聊天、主动消息时都会知道。
 
-import type { CharacterProfile, Message, UserProfile, Worldbook } from '../types';
+import type { CharacterProfile, Message, PhoneContact, PhoneEvidence, UserProfile, Worldbook } from '../types';
+import { parseTranscript, serializeTurns, upsertContact } from './relationshipChat';
 import { DB } from './db';
 import { safeResponseJson } from './safeApi';
 import { getSocialCircle, type CirclePerson } from './socialCircle';
@@ -53,6 +54,25 @@ export function relayWorldbookText(ownerName: string, records: RelayRecord[]): s
         + records.map(r => `- ${new Date(r.at).toLocaleDateString('zh-CN')} ${r.friendName}说：${r.message}`).join('\n');
 }
 
+/** 这位朋友上一次转达的时间；之后只看新的聊天，不会把同一段话转两次。 */
+export async function lastRelayAt(friendCharId: string): Promise<number> {
+    return Math.max(0, ...(await loadAll()).filter(r => r.friendCharId === friendCharId).map(r => r.at));
+}
+
+/** 主角的手机里也留下这条：朋友传来的消息（查手机看得到）。 */
+export function relayPhonePatch(cur: CharacterProfile, person: CirclePerson, message: string, now = Date.now()): Partial<CharacterProfile> {
+    const ps = cur.phoneState || { records: [] };
+    const contacts: PhoneContact[] = upsertContact(ps.contacts || [], { name: person.name, identity: person.relation || undefined, avatar: person.avatar, kind: 'npc', lastInteraction: now });
+    const contact = contacts.find(c => c.name === person.name)!;
+    const turns = [{ isMe: false, text: message }];
+    const records = ps.records || [];
+    const existing = records.find(r => r.type === 'chat' && r.contactId === contact.id);
+    const next: PhoneEvidence[] = existing
+        ? records.map(r => r === existing ? { ...r, detail: serializeTurns([...parseTranscript(r.detail), ...turns]), timestamp: now } : r)
+        : [...records, { id: `rec-${now}-${Math.random().toString(36).slice(2, 7)}`, type: 'chat', title: person.name, detail: serializeTurns(turns), timestamp: now, contactId: contact.id }];
+    return { phoneState: { ...ps, contacts, records: next } };
+}
+
 export async function saveRelay(owner: Pick<CharacterProfile, 'id' | 'name'>, rec: RelayRecord): Promise<void> {
     const all = [...await loadAll(), rec];
     const mine = all.filter(r => r.ownerCharId === owner.id).slice(-KEEP);
@@ -69,12 +89,14 @@ export interface RelayParams {
     person: CirclePerson;
     user: UserProfile;
     history: Message[];
+    /** 只看这个时间之后的聊天（上次转达之后） */
+    since?: number;
     api: { baseUrl: string; apiKey: string; model: string };
 }
 
 export async function decideRelay(p: RelayParams): Promise<RelayDecision> {
     const transcript = p.history
-        .filter(m => m.type === 'text' && (m.role === 'user' || m.role === 'assistant'))
+        .filter(m => m.type === 'text' && (m.role === 'user' || m.role === 'assistant') && (!p.since || (m.timestamp || 0) > p.since))
         .slice(-20)
         .map(m => `${m.role === 'user' ? p.user.name : p.friend.name}: ${String(m.content).slice(0, 300)}`)
         .join('\n');

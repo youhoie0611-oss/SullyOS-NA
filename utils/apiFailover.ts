@@ -99,6 +99,7 @@ export function withApiFailover(inner: typeof fetch, deps: FailoverDeps): typeof
         ];
         let lastError: unknown = null;
         let lastResponse: Response | null = null;
+        let retryAfterMs = 0;
         for (let t = 0; t < targets.length; t++) {
             const target = targets[t];
             if (t > 0) deps.onSwitch?.({ from: targets[t - 1].preset?.name, to: target.preset?.name || '备用 API' });
@@ -111,6 +112,10 @@ export function withApiFailover(inner: typeof fetch, deps: FailoverDeps): typeof
                     // 401/403/404/400：同一个再试也是一样，直接换下一个
                     if (!RETRY_STATUS(res.status)) break;
                     if (attempt < settings.retries) {
+                        // 限流时对方说要等多久就等多久（最多 15 秒），不然重试也是白打
+                        const ra = res.headers.get('retry-after');
+                        const sec = ra ? (Number(ra) || (Date.parse(ra) - Date.now()) / 1000) : 0;
+                        retryAfterMs = Number.isFinite(sec) && sec > 0 ? Math.min(15_000, sec * 1000) : 0;
                         deps.onRetry?.({ attempt: attempt + 1, of: settings.retries, presetName: target.preset?.name, status: res.status });
                         try { await res.body?.cancel(); } catch { /* ignore */ }
                     }
@@ -120,7 +125,8 @@ export function withApiFailover(inner: typeof fetch, deps: FailoverDeps): typeof
                     lastError = e; lastResponse = null;
                     if (attempt < settings.retries) deps.onRetry?.({ attempt: attempt + 1, of: settings.retries, presetName: target.preset?.name });
                 }
-                if (attempt < settings.retries) await wait(Math.min(1000 * (attempt + 1), 4000), signal);
+                if (attempt < settings.retries) await wait(Math.max(retryAfterMs, Math.min(1000 * (attempt + 1), 4000)), signal);
+                retryAfterMs = 0;
             }
         }
         if (lastResponse) return lastResponse;
