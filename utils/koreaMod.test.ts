@@ -156,3 +156,14 @@ describe('生活片刻与补生活', () => {
         expect(catchUpCandidates(char, sched, ['敏俊'], new Date('2030-05-01T14:00:00Z'))).toEqual([1]);
     });
 });
+
+import { extractPlan, resolveDay } from './userPlans';
+describe('记得你说过的事', () => {
+    const now = new Date(2030, 4, 1); // 2030-05-01 周三
+    it('认出时间和事件', () => {
+        expect(extractPlan('我明天要考试好紧张', now)).toEqual({ text: '我明天要考试好紧张', due: '2030-05-02' });
+        expect(extractPlan('今天好累', now)).toBeNull();
+        expect(resolveDay('5月20号', now)).toBe('2030-05-20');
+        expect(resolveDay('下周五', now)).toBe('2030-05-10');
+    });
+});

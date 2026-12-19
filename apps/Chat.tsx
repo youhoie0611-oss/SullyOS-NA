@@ -1893,7 +1893,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
         if (IS_IOS_PACKAGE && customContent === undefined && customType === undefined && !isSelfHarmNoticeDismissed() && matchesSelfHarmIntent(input)) setShowSelfHarmNotice(true);
         const finish = autoReply.beginSend(char?.id || null);
         try {
+            const typed = customContent === undefined && customType === undefined ? input : '';
             const sent = await sendText(customContent, customType, metadata, recording);
+            if (sent === true && typed.trim() && char) void import('../utils/userPlans').then(m => m.noteUserMessage(char, userProfile?.name || '对方', typed)).catch(() => {});
             finish(sent === true && (!customType || ['text', 'image', 'emoji'].includes(customType)));
         } catch (error) {
             finish(false);
