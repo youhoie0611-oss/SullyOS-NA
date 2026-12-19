@@ -96,6 +96,7 @@ import ChatModals from '../components/chat/ChatModals';
 import ChatHistoryCleanupModal from '../components/chat/ChatHistoryCleanupModal';
 import type { ChatCleanupPlan } from '../utils/chatHistoryCleanup';
 import Modal from '../components/os/Modal';
+import PreferInsteadModal from '../components/chat/PreferInsteadModal';
 import ChatNicknameEditor from '../components/chat/ChatNicknameEditor';
 import MemoryContextSelfCheck from '../components/chat/MemoryContextSelfCheck';
 import ActiveMsg2SettingsModal from '../components/chat/ActiveMsg2SettingsModal';
@@ -351,6 +352,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
         waterlineAlreadyAhead: boolean;
     } | null>(null);
     const [selectedMessage, setSelectedMessage] = useState<Message | null>(null);
+    const [showPreferInstead, setShowPreferInstead] = useState(false);
+    const [preferOriginal, setPreferOriginal] = useState('');
     const [selectedEmoji, setSelectedEmoji] = useState<Emoji | null>(null);
     const [selectedCategory, setSelectedCategory] = useState<EmojiCategory | null>(null); // For deletion modal
     const [editContent, setEditContent] = useState('');
@@ -4625,6 +4628,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
             )}
 
             {showHistoryCleanup && <ChatHistoryCleanupModal key={`history-cleanup:${char.id}`} character={char} onClose={() => setShowHistoryCleanup(false)} onDeleted={handleHistoryCleanupDone} />}
+            <PreferInsteadModal isOpen={showPreferInstead} charId={char.id} charName={char.name} original={preferOriginal} onClose={() => setShowPreferInstead(false)} onSaved={() => addToast(`${char.name} 记住了`, 'success')} />
             <ChatNicknameEditor isOpen={showNicknameEditor} char={char} onClose={() => setShowNicknameEditor(false)} onSave={updates => updateCharacter(char.id, updates)} />
             {stickerManager && <StickerLibrary key={`sticker-library-${char.id}`} emojis={emojis} groups={categories} characters={characters} characterId={char.id}
                 api={apiConfig} startImport={stickerManager.startImport} onClose={()=>setStickerManager(null)}
@@ -4680,7 +4684,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
                 onCreatePrompt={createNewPrompt} onEditPrompt={editSelectedPrompt} onSavePrompt={handleSavePrompt} onDeletePrompt={handleDeletePrompt}
                 onSetHistoryStart={handleSetHistoryStart} onRestoreAdaptiveContext={restoreAdaptiveContext} onJumpToMessageInChat={handleJumpToMessageInChat} onEnterSelectionMode={handleEnterSelectionMode}
                 onReplyMessage={handleReplyMessage} onEditMessageStart={() => { if (selectedMessage) { setEditContent(selectedMessage.content); setModalType('edit-message'); } }}
-                onConfirmEditMessage={confirmEditMessage} onDeleteMessage={handleDeleteMessage} onCopyMessage={handleCopyMessage} onCalibrateTurn={() => openCalibration()}
+                onConfirmEditMessage={confirmEditMessage} onDeleteMessage={handleDeleteMessage} onCopyMessage={handleCopyMessage} onPreferInstead={() => { setPreferOriginal(String(selectedMessage?.content || '')); setModalType('none'); setShowPreferInstead(true); }} onCalibrateTurn={() => openCalibration()}
                 messageFavorited={!!(selectedMessage && contentFavoriteIds.has(contentFavoriteIdForMessage(selectedMessage)))}
                 onToggleMessageFavorite={selectedMessage ? () => handleToggleContentFavorite(selectedMessage) : undefined}
                 onDeleteEmoji={handleDeleteEmoji} onDeleteCategory={handleDeleteCategory} onRenameCategory={handleRenameCategory} onDownloadCategory={handleDownloadCategory}
