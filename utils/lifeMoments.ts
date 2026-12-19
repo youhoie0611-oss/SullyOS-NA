@@ -120,6 +120,21 @@ export async function planLifeMoments(char: CharacterProfile, schedule: DailySch
     return moments.length;
 }
 
+/** 你正在跟这个角色聊天（10 分钟内说过话）时，快到点的生活片刻就撤掉：人都在聊了，不用再「偷空传讯息」。 */
+export async function suppressMomentsWhileChatting(char: CharacterProfile, lastUserAt: number, now = Date.now()): Promise<void> {
+    if (now - lastUserAt > 10 * 60_000) return;
+    const store = read();
+    const plan = store[char.id];
+    if (!plan) return;
+    let changed = false;
+    for (const m of plan.moments) {
+        if (m.fired || m.at < now || m.at - now > 8 * 60_000) continue;
+        m.fired = true; changed = true;
+        if (m.taskUuid) { try { await ActiveMsgClient.cancelTask(m.taskUuid); } catch { /* ignore */ } }
+    }
+    if (changed) write(store);
+}
+
 /** 手机开着时：没上云的片刻到点了就在本地发。 */
 export async function fireDueLocalMoments(char: CharacterProfile, deps: MomentDeps, now = Date.now()): Promise<void> {
     const store = read();

@@ -35,6 +35,14 @@ export const KOREAN_HOTNEWS_PLATFORMS = Object.keys(KOREAN_HOTNEWS_LABELS);
 export const isKoreanHotNewsPlatform = (key: string): boolean =>
     Object.prototype.hasOwnProperty.call(KOREAN_HOTNEWS_LABELS, key);
 
+/** 网上来的标题只当资料：去掉像在下指令的句子、截短，免得被人用新闻标题「指挥」角色。 */
+export const sanitizeWebText = (s: string, max = 160): string =>
+    s.replace(/(ignore|disregard)\s+(all\s+)?(previous|above)[^.。!！]*[.。!！]?/gi, '')
+        .replace(/(system|assistant|user)\s*[:：]/gi, '')
+        .replace(/(忽略|无视)(以上|之前|前面)(的)?(所有)?(指令|设定|规则|内容)[^。！]*[。！]?/g, '')
+        .replace(/[<>{}\[\]`]/g, '')
+        .trim().slice(0, max);
+
 const stripHtml = (s: unknown): string =>
     typeof s === 'string'
         ? s.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
@@ -67,11 +75,13 @@ const fetchRssFeed = async (key: string, limit: number): Promise<KoreanNewsItem[
         const body = stripHtml(it?.description);
         // Google 新闻的 description 只是标题加媒体名，跟标题重复的就不要了
         const desc = body && !body.startsWith(title) && body !== raw ? body.slice(0, 160) : undefined;
+        const safeTitle = sanitizeWebText(title, 120);
+        if (!safeTitle) continue;
         out.push({
-            title,
+            title: safeTitle,
             source: label,
             url: typeof it?.link === 'string' ? it.link : undefined,
-            desc: desc || (publisher ? `来源：${publisher}` : undefined),
+            desc: desc ? sanitizeWebText(desc) : (publisher ? `来源：${sanitizeWebText(publisher, 40)}` : undefined),
         });
         if (out.length >= limit) break;
     }

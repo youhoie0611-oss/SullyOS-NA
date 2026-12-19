@@ -1,6 +1,8 @@
 import BackupProgressDialog from '../components/settings/BackupProgressDialog';
 import { readApiFailoverSettings, writeApiFailoverSettings } from '../utils/apiFailover';
 import { readReplyLaterEnabled, writeReplyLaterEnabled } from '../utils/charAvailability';
+import { estimateDailyCalls, readModCost, writeModCost } from '../utils/modCost';
+import { getSocialCircle } from '../utils/socialCircle';
 import DatabaseRescue from '../components/DatabaseRescue';
 import { isLargeValueReadError } from '../utils/indexedDbRead';
 import type { RescueExportOptions } from '../utils/userSpaceBackup';
@@ -2953,6 +2955,7 @@ const Settings: React.FC = () => {
                 <DemoModelRow />
                 <ApiFailoverRow />
                 <ReplyLaterRow />
+                <ModCostRow />
                 <p className="text-xs text-slate-500 leading-relaxed break-words pl-1">
                   当前使用独立模型的角色为：{characters.filter(c => c.dialogueApi).map(c => c.name).join('、') || '暂无'}
                 </p>
@@ -4491,6 +4494,35 @@ const ApiFailoverRow: React.FC = () => {
         <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">API 出错时先自己重试 {settings.retries} 次；还是失败，就自动换到另一个分组的预设。注意：超时重试可能多算一次费用。</p>
       </div>
       <Switch aria-label="出错自动重试并换组" checked={settings.enabled} onChange={toggle} />
+    </div>
+  );
+};
+
+const ModCostRow: React.FC = () => {
+  const { apiPresets, characters } = useOS();
+  const [s, setS] = React.useState(readModCost);
+  const save = (next: typeof s) => { writeModCost(next); setS(next); };
+  const promoted = new Set(getSocialCircle().map(p => p.promotedCharId).filter(Boolean));
+  const leads = characters.filter(c => !promoted.has(c.id) && c.scheduleFeatureEnabled).length;
+  const est = estimateDailyCalls({ leads: s.saver ? Math.min(1, leads) : leads, friends: characters.length - leads, saver: s.saver });
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <div className="text-xs font-bold text-slate-600">省钱模式</div>
+          <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">只留主角的基本功能：只有正在聊的主角会在聚会中途传讯息，不自动补生活纪录。</p>
+        </div>
+        <Switch aria-label="省钱模式" checked={s.saver} onChange={() => save({ ...s, saver: !s.saver })} />
+      </div>
+      <div>
+        <div className="text-xs font-bold text-slate-600 mb-1">后台工作用的 API</div>
+        <select value={s.backgroundPresetId || ''} onChange={e => save({ ...s, backgroundPresetId: e.target.value || undefined })} className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-xs bg-white">
+          <option value="">跟聊天用同一个</option>
+          {apiPresets.map(p => <option key={p.id} value={p.id}>{p.group ? `${p.group} · ` : ''}{p.name}</option>)}
+        </select>
+        <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">朋友的生活、补纪录、让 TA 转达这些不是你直接跟主角聊天的工作，可以用比较便宜的模型。</p>
+      </div>
+      <p className="text-[10px] text-slate-500">大概每天额外用 {est.min}～{est.max} 次（不含你自己聊天）。</p>
     </div>
   );
 };

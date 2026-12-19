@@ -4082,16 +4082,23 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const [{ isScheduleFeatureOn }, { getDailyScheduleForChar }, { getScheduleDateKey }, moments, catchUp] = await Promise.all([
           import('../utils/scheduleGenerator'), import('../utils/dailySchedule'), import('../utils/scheduleTime'), import('../utils/lifeMoments'), import('../utils/lifeCatchUp'),
       ]);
-      const deps = { apiConfig, userProfile, groups, realtimeConfig, updateCharacter };
+      const { backgroundApi, readModCost } = await import('../utils/modCost');
+      const cost = readModCost();
+      const bgApi = backgroundApi(apiConfig, apiPresets);
+      const deps = { apiConfig: bgApi, userProfile, groups, realtimeConfig, updateCharacter };
       const lifeDeps = { worldbooks, updateWorldbook, updateCharacter, addWorldbookMounted: async (book: Worldbook, ownerId: string) => upsertModWorldbook(book, ownerId) };
       for (const char of ordered) {
           if (!isScheduleFeatureOn(char)) continue;
+          // 省钱模式：只有正在聊的主角会排生活片刻，也不自动补纪录
+          if (cost.saver && char.id !== activeCharacterId) continue;
           try {
               const schedule = await getDailyScheduleForChar(char);
               if (!schedule?.generatedAt || schedule.date !== getScheduleDateKey(char)) continue;
               await moments.planLifeMoments(char, schedule, deps);
+              const lastUser = (await DB.getRecentMessagesByCharId(char.id, 10).catch(() => [])).filter(m => m.role === 'user').at(-1)?.timestamp || 0;
+              await moments.suppressMomentsWhileChatting(char, lastUser);
               await moments.fireDueLocalMoments(char, deps);
-              if (!promoted.has(char.id)) await catchUp.catchUpLife(char, userProfile, apiConfig, schedule, lifeDeps as any);
+              if (!promoted.has(char.id) && !cost.saver) await catchUp.catchUpLife(char, userProfile, bgApi, schedule, lifeDeps as any);
           } catch (e) { console.warn('[生活循环]', char.name, e); }
       }
   };

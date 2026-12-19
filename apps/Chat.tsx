@@ -241,7 +241,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps; onBackToList?: () => void}>
                 return;
             }
             addToast(`${char.name}在想要不要告诉${owner.name}…`, 'info');
-            const d = await decideRelay({ friend: char, owner, person: relayPerson, user: userProfile, history: messages, since, api: apiConfig });
+            const { backgroundApi } = await import('../utils/modCost');
+            const d = await decideRelay({ friend: char, owner, person: relayPerson, user: userProfile, history: messages, since, api: backgroundApi(apiConfig, apiPresets) });
             if (d.relay) {
                 await saveRelay(owner, { id: `relay-${Date.now()}`, ownerCharId: owner.id, friendCharId: char.id, friendName: char.name, message: d.message, at: Date.now() });
                 updateCharacter(owner.id, cur => relayPhonePatch(cur, relayPerson, d.message));

@@ -37,6 +37,7 @@ ${affinityText(char, [char.name, ...people.map(p => p.name)]) ? `\n${affinityTex
 2. 第三人称，用名字或 ta/他/她 指代。
 3. 每个人保持自己的性格和说话方式，台词要像真的朋友之间那样自然；场景贴合 ta 所在的城市和当下的季节、时间。
 4. 只写上面列出的熟人和路人，不要凭空加入新的重要角色。
+5. 「${char.name}」和「${user.name}」的感情照角色卡的设定走：除非角色卡另有写，${char.name}不会在日常里跟别人暧昧、出轨或背叛${user.name}；朋友之间的感情线（例如朋友之间在一起）可以自然发生。
 
 ${LIFE_EVENT_OUTPUT_FORMAT(char.name, people.map(p => p.name))}`;
 }

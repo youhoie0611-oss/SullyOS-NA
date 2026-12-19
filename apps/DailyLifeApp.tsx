@@ -44,7 +44,7 @@ const CharStateCard: React.FC<{ char: CharacterProfile }> = ({ char }) => {
 };
 
 const DailyLifeApp: React.FC = () => {
-    const { closeApp, characters, activeCharacterId, userProfile, apiConfig, updateCharacter, addToast, worldbooks, updateWorldbook } = useOS();
+    const { closeApp, characters, activeCharacterId, userProfile, apiConfig, apiPresets, updateCharacter, addToast, worldbooks, updateWorldbook } = useOS();
     const [charId, setCharId] = useState<string>(() => activeCharacterId && characters.some(c => c.id === activeCharacterId) ? activeCharacterId : characters[0]?.id || '');
     const char = characters.find(c => c.id === charId) as CharacterProfile | undefined;
     const [schedule, setSchedule] = useState<DailySchedule | null>(null);
@@ -104,7 +104,8 @@ const DailyLifeApp: React.FC = () => {
                     window.dispatchEvent(new CustomEvent<CustomAppDataChange>(CUSTOM_APP_DATA_CHANGED_EVENT, { detail: { kind: 'worldbook.added', book, characters: changed ? [changed] : [] } }));
                 },
             };
-            const updated = await generateDailyLifeScene(char, userProfile, fresh, idx, apiConfig, force, deps);
+            const { backgroundApi } = await import('../utils/modCost');
+            const updated = await generateDailyLifeScene(char, userProfile, fresh, idx, backgroundApi(apiConfig, apiPresets), force, deps);
             if (updated) setSchedule(updated); else addToast('没偷看成功，检查一下 API 再试', 'error');
         } catch (e) {
             console.error(e);
